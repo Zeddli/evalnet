@@ -8,3 +8,5 @@ dist/
 .codebuddy/
 **/test_snapshots/
 !circuits/keys/*.zkey
+.run/
+nodes/*.env

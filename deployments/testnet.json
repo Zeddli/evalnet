@@ -1,6 +1,6 @@
 {
   "network": "testnet",
-  "recorded_at": "2026-12-21T08:37:52.810Z",
+  "recorded_at": "2026-12-21T08:58:28.158Z",
   "deployer": {
     "alias": "evalnet-zk",
     "address": "GD6IBCRZHWOAV65244F52VAOURWTNEBBPRS2RILIU3OVCIQ4HICES4NJ"
@@ -11,34 +11,34 @@
     "note": "Native XLM Stellar Asset Contract; deterministic built-in ID, no asset deployment transaction required."
   },
   "groth16-verifier": {
-    "contract_id": "CCT6V64KS36BWO6UDPUZVN6A26PARM6VMBRHAO4IMTYRX6M7U2VEADH3",
+    "contract_id": "CAKILJFIYEUPQI6ZBLQUCIE4TDDTOMBKXNDLOOANUCVPU5CKUGXNHJKE",
     "wasm": "target/wasm32v1-none/release/groth16_verifier.wasm",
     "wasm_hash": "a23fa4dfbdda6627f2062700a2fc0c1013ef1d44f561175a6e003688334a387a",
-    "deploy_tx_hash": "5ca4729483168077982e455073e5e1710de04303c7e2b7741197dc1d9a752328",
+    "deploy_tx_hash": "516b0df7a29bf9df167a874d3bb1eb1ddf641aee505940e14500d4eeafe26e82",
     "ballot_vk": "fixtures/zk/ballot-fixture.json soroban.vk",
     "claim_vk": "fixtures/zk/claim-fixture.json soroban.vk"
   },
   "registry": {
-    "contract_id": "CBZZYT6V252T5PG7DH77P5E636S4DP7JDRO64SY65PQMJQ7YKT7M43MP",
+    "contract_id": "CBQMJWK6IOF5OHAUY34TN53DBFRJ7FU2ODVQNFCGX2CK42723B5KQHSF",
     "wasm": "target/wasm32v1-none/release/evalnet_registry.wasm",
     "wasm_hash": "8dffe5e3c682593adabf3e7205c877435a6009dc3b38d26d4692c4b83b6baf41",
-    "deploy_tx_hash": "daf4bc93cce1717dbe2a42826eefcb36d7242b87944750c165b06c59d70d93ef",
-    "set_case_manager_tx_hash": "f45f5022894318a27d4ee2393752a385dc14deb829ccd607fc4990efe3dde856",
+    "deploy_tx_hash": "0f060c23cbf75d9440c309dbff1316a053015631949f902281245a486d72ed14",
+    "set_case_manager_tx_hash": "6c5e43203e255428eb7e36b70accd27bda02f9abc2f23ce86a047359455b33f0",
     "stake_token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
     "min_stake": 10000000,
     "exit_delay_ledgers": 100
   },
   "case-manager": {
-    "contract_id": "CA25RIUDORZ7O5G4LWCPPT64WVNR7XTVVMRS4F4XVNQQ4PLJZ5ONHE45",
+    "contract_id": "CACZ74SG7NYLRQXBM25O55IFROTOHVQJ247E4C2CNWHROGJ7PEACEZD5",
     "wasm": "target/wasm32v1-none/release/evalnet_case_manager.wasm",
     "wasm_hash": "932308349ea46f0952ebff10918c94f6a706c50074f9b463211eaa2ca7204d5c",
-    "deploy_tx_hash": "b74b23b7ae5dc5992a66aeb623606660c913cc9b60681139f5ad8abb333ed428",
-    "registry": "CBZZYT6V252T5PG7DH77P5E636S4DP7JDRO64SY65PQMJQ7YKT7M43MP",
-    "verifier": "CCT6V64KS36BWO6UDPUZVN6A26PARM6VMBRHAO4IMTYRX6M7U2VEADH3",
+    "deploy_tx_hash": "644502b5393e5889e551aad4346c9332cb859687a673baf01d1f40cc92f382a6",
+    "registry": "CBQMJWK6IOF5OHAUY34TN53DBFRJ7FU2ODVQNFCGX2CK42723B5KQHSF",
+    "verifier": "CAKILJFIYEUPQI6ZBLQUCIE4TDDTOMBKXNDLOOANUCVPU5CKUGXNHJKE",
     "fee_token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
-    "gateway": "GD6IBCRZHWOAV65244F52VAOURWTNEBBPRS2RILIU3OVCIQ4HICES4NJ",
+    "gateway": "GBH76V6QOHM2GY7JEY6PUBF6RW4FLA4EQ7KI3MG5ZRYQS4LP4IKXJKBG",
     "escrow": "GD6IBCRZHWOAV65244F52VAOURWTNEBBPRS2RILIU3OVCIQ4HICES4NJ",
-    "treasury": "GD6IBCRZHWOAV65244F52VAOURWTNEBBPRS2RILIU3OVCIQ4HICES4NJ",
+    "treasury": "GC56OD6TUFVFKQHDNKSP2WQJ3BVD3ENQCW6OVLYHNRKSEJWZQFI3GP7G",
     "bond_amount": 1000000
   },
   "superseded": [
@@ -141,6 +141,50 @@
         "deploy_tx_hash": "c9e725394237565f9c17f5f0f72aeff37052f0d10918f220320e6134ec0f050b",
         "registry": "CCZKTXNN5VQ4ECOEM5FGOHRFWVECJCIAWGJPVCX3QI4WPM74OHIWSOXB",
         "verifier": "CBVIATR2NCMO4QKLGU6EM4KUFZEDZ27ID7ROS3GJVITSWDJTMEKMVLPP",
+        "fee_token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+        "gateway": "GD6IBCRZHWOAV65244F52VAOURWTNEBBPRS2RILIU3OVCIQ4HICES4NJ",
+        "escrow": "GD6IBCRZHWOAV65244F52VAOURWTNEBBPRS2RILIU3OVCIQ4HICES4NJ",
+        "treasury": "GD6IBCRZHWOAV65244F52VAOURWTNEBBPRS2RILIU3OVCIQ4HICES4NJ",
+        "bond_amount": 1000000
+      }
+    },
+    {
+      "network": "testnet",
+      "recorded_at": "2026-12-21T08:37:52.810Z",
+      "deployer": {
+        "alias": "evalnet-zk",
+        "address": "GD6IBCRZHWOAV65244F52VAOURWTNEBBPRS2RILIU3OVCIQ4HICES4NJ"
+      },
+      "fee_token": {
+        "asset": "native XLM",
+        "contract_id": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+        "note": "Native XLM Stellar Asset Contract; deterministic built-in ID, no asset deployment transaction required."
+      },
+      "groth16-verifier": {
+        "contract_id": "CCT6V64KS36BWO6UDPUZVN6A26PARM6VMBRHAO4IMTYRX6M7U2VEADH3",
+        "wasm": "target/wasm32v1-none/release/groth16_verifier.wasm",
+        "wasm_hash": "a23fa4dfbdda6627f2062700a2fc0c1013ef1d44f561175a6e003688334a387a",
+        "deploy_tx_hash": "5ca4729483168077982e455073e5e1710de04303c7e2b7741197dc1d9a752328",
+        "ballot_vk": "fixtures/zk/ballot-fixture.json soroban.vk",
+        "claim_vk": "fixtures/zk/claim-fixture.json soroban.vk"
+      },
+      "registry": {
+        "contract_id": "CBZZYT6V252T5PG7DH77P5E636S4DP7JDRO64SY65PQMJQ7YKT7M43MP",
+        "wasm": "target/wasm32v1-none/release/evalnet_registry.wasm",
+        "wasm_hash": "8dffe5e3c682593adabf3e7205c877435a6009dc3b38d26d4692c4b83b6baf41",
+        "deploy_tx_hash": "daf4bc93cce1717dbe2a42826eefcb36d7242b87944750c165b06c59d70d93ef",
+        "set_case_manager_tx_hash": "f45f5022894318a27d4ee2393752a385dc14deb829ccd607fc4990efe3dde856",
+        "stake_token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+        "min_stake": 10000000,
+        "exit_delay_ledgers": 100
+      },
+      "case-manager": {
+        "contract_id": "CA25RIUDORZ7O5G4LWCPPT64WVNR7XTVVMRS4F4XVNQQ4PLJZ5ONHE45",
+        "wasm": "target/wasm32v1-none/release/evalnet_case_manager.wasm",
+        "wasm_hash": "932308349ea46f0952ebff10918c94f6a706c50074f9b463211eaa2ca7204d5c",
+        "deploy_tx_hash": "b74b23b7ae5dc5992a66aeb623606660c913cc9b60681139f5ad8abb333ed428",
+        "registry": "CBZZYT6V252T5PG7DH77P5E636S4DP7JDRO64SY65PQMJQ7YKT7M43MP",
+        "verifier": "CCT6V64KS36BWO6UDPUZVN6A26PARM6VMBRHAO4IMTYRX6M7U2VEADH3",
         "fee_token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
         "gateway": "GD6IBCRZHWOAV65244F52VAOURWTNEBBPRS2RILIU3OVCIQ4HICES4NJ",
         "escrow": "GD6IBCRZHWOAV65244F52VAOURWTNEBBPRS2RILIU3OVCIQ4HICES4NJ",
