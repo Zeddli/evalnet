@@ -11,6 +11,7 @@ jobs:
     outputs:
       ts: ${{ steps.filter.outputs.ts }}
       rust: ${{ steps.filter.outputs.rust }}
+      foundry: ${{ steps.filter.outputs.foundry }}
     steps:
       - uses: actions/checkout@v4
       - uses: dorny/paths-filter@v3
@@ -30,6 +31,10 @@ jobs:
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
+              - '.github/workflows/ci.yml'
+            foundry:
+              - 'adapters/base/**'
+              - 'fixtures/**'
               - '.github/workflows/ci.yml'
 
   ts:
@@ -60,3 +65,27 @@ jobs:
         with:
           target: wasm32v1-none
       - run: cargo test --workspace
+
+  foundry:
+    needs: changes
+    if: needs.changes.outputs.foundry == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12
+          cache: pnpm
+      - uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.11.0
+      - name: Regenerate the base-sepolia EVM vector fixture (must be byte-stable)
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm --filter @evalnet/attestation run make-evm-vector
+          git diff --exit-code -- fixtures/attestation-base-vector.json
+      - run: cd adapters/base && forge test -vv
+      - run: cd adapters/base && forge fmt --check

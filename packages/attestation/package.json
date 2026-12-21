@@ -9,7 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint .",
-    "make-fixtures": "tsx scripts/make-fixtures.ts"
+    "make-fixtures": "tsx scripts/make-fixtures.ts",
+    "make-evm-vector": "tsx scripts/make-evm-vector.ts"
   },
   "dependencies": {
     "@noble/curves": "^2.5.1",

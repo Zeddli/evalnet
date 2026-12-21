@@ -1,0 +1,10 @@
+{
+  "name": "@evalnet/base-adapter",
+  "private": true,
+  "scripts": {
+    "test:forge": "forge test"
+  },
+  "devDependencies": {
+    "@openzeppelin/contracts": "5.4.0"
+  }
+}
