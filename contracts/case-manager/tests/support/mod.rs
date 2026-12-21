@@ -29,7 +29,20 @@ fn prove_cli_path() -> PathBuf {
 }
 
 /// Reason to skip a real-proof test, or None when node and artifacts exist.
+/// Why the real-proof e2e tests can't run here, if anything is missing.
+/// Locally they skip with a printed reason; under CI (`CI` set) a missing
+/// prerequisite is a hard failure, so a skipped run can never pass as green.
 pub fn skip_reason() -> Option<String> {
+    let reason = skip_reason_inner();
+    if let Some(r) = &reason {
+        if std::env::var_os("CI").is_some() {
+            panic!("e2e prerequisites missing under CI: {r}");
+        }
+    }
+    reason
+}
+
+fn skip_reason_inner() -> Option<String> {
     match Command::new("node").arg("--version").output() {
         Err(_) => return Some("node not on PATH".to_string()),
         Ok(out) if !out.status.success() => return Some("node --version failed".to_string()),
