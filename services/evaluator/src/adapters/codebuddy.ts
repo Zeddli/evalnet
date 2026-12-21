@@ -3,6 +3,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AdapterError, type ModelAdapter, type PromptParts } from './types.js';
+import { AntigravityAdapter, DEFAULT_ANTIGRAVITY_MODEL } from './antigravity.js';
 
 /**
  * Model adapter that runs judge prompts through the CodeBuddy CLI (free tier,
@@ -38,7 +39,7 @@ const ENV_ALLOW = ['PATH', 'HOME', 'USER', 'LANG', 'LC_ALL', 'TMPDIR', 'XDG_CONF
 export function childEnv(src: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(src)) {
-    if (v !== undefined && (ENV_ALLOW.includes(k) || k.startsWith('CODEBUDDY_'))) out[k] = v;
+    if (v !== undefined && (ENV_ALLOW.includes(k) || k.startsWith('CODEBUDDY_') || k.startsWith('AGY_'))) out[k] = v;
   }
   return out;
 }
@@ -225,12 +226,14 @@ function parseCliOutput(stdout: string): string {
   throw new AdapterError('codebuddy output has no result element');
 }
 
-export type ModelBackend = 'codebuddy' | 'api';
+export type ModelBackend = 'codebuddy' | 'antigravity' | 'api';
 
 /**
  * Build the evaluator's model adapter from the environment.
  * - EVALNET_MODEL_BACKEND=codebuddy (default): CodeBuddy CLI, no API keys.
  *   EVALNET_MODEL picks the model (default deepseek-v4.1-flash).
+ * - EVALNET_MODEL_BACKEND=antigravity: Antigravity CLI (Gemini plan), sandboxed;
+ *   EVALNET_MODEL default gemini-helium-low.
  * - EVALNET_MODEL_BACKEND=api: returns null; callers fall back to the keyed
  *   API adapters for operators with keys.
  */
@@ -238,6 +241,11 @@ export function createAdapterFromEnv(
   opts: { backend?: string; model?: string } = {},
 ): ModelAdapter | null {
   const backend = opts.backend ?? process.env.EVALNET_MODEL_BACKEND ?? 'codebuddy';
+  if (backend === 'antigravity') {
+    return new AntigravityAdapter({
+      model: opts.model ?? process.env.EVALNET_MODEL ?? DEFAULT_ANTIGRAVITY_MODEL,
+    });
+  }
   const model = opts.model ?? process.env.EVALNET_MODEL ?? DEFAULT_CODEBUDDY_MODEL;
   if (backend === 'codebuddy') return new CodeBuddyAdapter({ model });
   if (backend === 'api') return null;

@@ -6,7 +6,6 @@
  * through redact() in keystore.ts before it reaches a sink.
  */
 import { z } from 'zod';
-import { DEFAULT_CODEBUDDY_MODEL } from '../adapters/codebuddy.js';
 
 /** Soroban contract id: C + 55 chars of base32 (Stellar strkey). */
 const CONTRACT_ID = z.string().regex(/^C[A-Z2-7]{55}$/, 'must be a C… contract id');
@@ -30,8 +29,10 @@ const rawConfigSchema = z.object({
   NODE_SECRET: STELLAR_SECRET,
   /** Public endpoint registered alongside x25519_pk (node:register). */
   NODE_ENDPOINT: z.url().or(z.literal('')).default(''),
-  /** Model id for the CodeBuddy backend (IF-5 model.id). */
-  EVALNET_MODEL: z.string().min(1).default(DEFAULT_CODEBUDDY_MODEL),
+  /** Model id (IF-5 model.id); unset = the backend's default model. */
+  EVALNET_MODEL: z.string().min(1).optional(),
+  /** Calls per LLM criterion, majority wins (default 3; 1 saves quota). */
+  EVALNET_LLM_SAMPLES: z.coerce.number().int().min(1).max(9).default(3),
   /** Watch poll interval in ms. */
   POLL_MS: z.coerce.number().int().positive().default(5000),
   /** OpenZeppelin Channels API key (optional; enables relayer path). */

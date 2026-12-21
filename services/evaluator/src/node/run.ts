@@ -107,7 +107,7 @@ export async function buildRuntime(config = loadConfig()): Promise<NodeRuntime> 
   const model = createAdapterFromEnv({ model: config.EVALNET_MODEL });
   if (!model) {
     throw new Error(
-      'no model adapter: EVALNET_MODEL_BACKEND=api requires keyed API adapters; use the codebuddy backend',
+      'no model adapter: EVALNET_MODEL_BACKEND=api requires keyed API adapters; use the codebuddy or antigravity backend',
     );
   }
   const secrets = [config.NODE_SECRET, ...keystoreSecrets(keystore.snapshot())];
@@ -259,7 +259,7 @@ export async function processCase(rt: NodeRuntime, caseId: bigint): Promise<Proc
       case_id: caseId.toString(),
       model: rt.model,
       now: rt.now?.() ?? Math.floor(Date.now() / 1000),
-    });
+    }, { llmSamples: rt.config.EVALNET_LLM_SAMPLES });
     vote = output.vote === 1 ? 1 : 0;
     const failed = output.per_criterion.filter((c) => !c.pass).map((c) => c.id);
     log(

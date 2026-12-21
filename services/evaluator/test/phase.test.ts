@@ -95,6 +95,7 @@ function baseConfig() {
     FRIENDBOT_URL: 'https://friendbot.stellar.org',
     THROWAWAY_FEE_PAYER_FALLBACK: false,
     PHASE_JITTER_LEDGER_MAX: 0,
+    EVALNET_LLM_SAMPLES: 3,
   };
 }
 
