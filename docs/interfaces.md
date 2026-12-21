@@ -97,7 +97,7 @@ Types
   pub case_id: u64, pub job_ref: JobRef, pub spec_hash: BytesN<32>, pub deliverable_hash: BytesN<32>,
   pub tier: u32, pub phase: u32, pub members: Vec<Address>, pub committee_root: BytesN<32>,
   pub deadlines: Deadlines, pub approve: u32, pub reject: u32, pub outcome: u32, // 0 until finalized
-  pub bond: i128, pub fee: i128,
+  pub bond: i128, pub fee: i128, pub per_winner_payout: i128, // 0 until finalized; the claim proof's public amount (added 21 Dec, I-1)
 }
 #[contracttype] pub struct Deadlines { pub seed: u32, pub bond: u32, pub commit: u32, pub reveal: u32, pub claim: u32 }
 ```

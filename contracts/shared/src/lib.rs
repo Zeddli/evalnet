@@ -108,6 +108,8 @@ pub struct CaseView {
     pub outcome: u32,
     pub bond: i128,
     pub fee: i128,
+    /// Amount each winner claims (the claim proof's public `amount`); 0 until finalized.
+    pub per_winner_payout: i128,
 }
 
 /// View returned by `EvaluatorRegistry::get_evaluator`.

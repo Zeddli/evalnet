@@ -23,16 +23,16 @@
     "wasm": "target/wasm32v1-none/release/evalnet_registry.wasm",
     "wasm_hash": "8dffe5e3c682593adabf3e7205c877435a6009dc3b38d26d4692c4b83b6baf41",
     "deploy_tx_hash": "0f060c23cbf75d9440c309dbff1316a053015631949f902281245a486d72ed14",
-    "set_case_manager_tx_hash": "6c5e43203e255428eb7e36b70accd27bda02f9abc2f23ce86a047359455b33f0",
+    "set_case_manager_tx_hash": "c6ba9b781754ab411c9174672647131d6bd67f63ccb0f0617f56ec51312b5097",
     "stake_token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
     "min_stake": 10000000,
     "exit_delay_ledgers": 100
   },
   "case-manager": {
-    "contract_id": "CACZ74SG7NYLRQXBM25O55IFROTOHVQJ247E4C2CNWHROGJ7PEACEZD5",
+    "contract_id": "CAEWUEFGE3LT2RAIUSCB2QDCEIIIKUOX2N5P34QTYSNBV6B56Y6LKKZF",
     "wasm": "target/wasm32v1-none/release/evalnet_case_manager.wasm",
-    "wasm_hash": "932308349ea46f0952ebff10918c94f6a706c50074f9b463211eaa2ca7204d5c",
-    "deploy_tx_hash": "644502b5393e5889e551aad4346c9332cb859687a673baf01d1f40cc92f382a6",
+    "wasm_hash": "4349afaad70c0c36c2dbad0a38deccd73c3db59b340e1cd5c6b51ffa33a57647",
+    "deploy_tx_hash": "b739be1960f696bd200f1ab018643b582e554987ae5fe0fbc150d3ba5e48b1a4",
     "registry": "CBQMJWK6IOF5OHAUY34TN53DBFRJ7FU2ODVQNFCGX2CK42723B5KQHSF",
     "verifier": "CAKILJFIYEUPQI6ZBLQUCIE4TDDTOMBKXNDLOOANUCVPU5CKUGXNHJKE",
     "fee_token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
@@ -191,6 +191,11 @@
         "treasury": "GD6IBCRZHWOAV65244F52VAOURWTNEBBPRS2RILIU3OVCIQ4HICES4NJ",
         "bond_amount": 1000000
       }
+    },
+    {
+      "contract": "case-manager",
+      "contract_id": "CACZ74SG7NYLRQXBM25O55IFROTOHVQJ247E4C2CNWHROGJ7PEACEZD5",
+      "reason": "CaseView lacked per_winner_payout (nodes need it for the claim proof amount)"
     }
   ],
   "gateway": {

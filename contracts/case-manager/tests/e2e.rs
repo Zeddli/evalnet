@@ -362,6 +362,8 @@ fn e2e_pass_full_lifecycle_with_real_proofs() {
     // treasury = loser bond (1_000_000) + fee remainder (2)
     let per_winner_payout: i128 = BOND + FEE / 3;
     assert_eq!(per_winner_payout, 2_666_666);
+    // Nodes read the claim amount from get_case; it must equal what claim checks.
+    assert_eq!(case.per_winner_payout, per_winner_payout);
     let fee_remainder = FEE - 3 * (FEE / 3);
     let treasury_share = BOND + fee_remainder; // loser forfeits its bond
     assert_eq!(treasury_share, 1_000_002);

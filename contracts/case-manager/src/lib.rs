@@ -1047,6 +1047,7 @@ impl CaseManager {
             outcome: case.outcome,
             bond,
             fee: case.fee,
+            per_winner_payout: case.per_winner_payout,
         })
     }
 
