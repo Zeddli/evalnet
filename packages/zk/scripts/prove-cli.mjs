@@ -163,6 +163,9 @@ async function ballotInput(raw) {
   }
 
   const idCommit = await poseidon([sk]);
+  if (BigInt(idCommit) !== BigInt(idCommits[memberIndex])) {
+    throw new Error(`sk does not match idCommits[${memberIndex}]: not this member's leaf`);
+  }
   const tree = await merkleTree(idCommits);
   const { pathElements, pathIndex } = merklePath(tree, memberIndex);
 
@@ -228,7 +231,7 @@ function run(cmd, args) {
     return execFileSync(cmd, args, { maxBuffer: 64 * 1024 * 1024 }).toString("utf8");
   } catch (err) {
     const stderr = err.stderr ? err.stderr.toString() : "";
-    throw new Error(`${cmd} ${args.join(" ")} failed: ${stderr || err.message}`);
+    throw new Error(`${cmd} ${args.join(" ")} failed: ${stderr || err.message}`, { cause: err });
   }
 }
 
