@@ -4,5 +4,5 @@
     // ajv 8 ships CJS types (`export =`); NodeNext needs interop to default-import it.
     "esModuleInterop": true
   },
-  "include": ["src", "test", "scripts"]
+  "include": ["src", "test", "scripts", "../../packages/zk/src/vendor.d.ts"]
 }

@@ -9,10 +9,16 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint .",
-    "record": "tsx scripts/record.ts"
+    "record": "tsx scripts/record.ts",
+    "node:register": "tsx src/node/register.ts",
+    "node:run": "tsx src/node/run.ts"
   },
   "dependencies": {
+    "@evalnet/zk": "workspace:*",
+    "@stellar/stellar-sdk": "17.4.0",
     "ajv": "^8.17.1",
+    "canonicalize": "5.1.0",
+    "tweetnacl": "1.0.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
