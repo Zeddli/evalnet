@@ -6,3 +6,6 @@ Roles: Claude (Opus) = architect, prompter, auditor. CodeBuddy CLI = implementer
 | Task | First est. | Split | Started (UTC+8) | Actual H1 | Lines H1 | Re-est. H2 | Actual H2 | Lines H2 | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | T0 | 2.0h | H1 interfaces.md (1h, Claude) / H2 types+sign/verify+fixtures+skeleton+CI (1h, CodeBuddy) | 2026-12-21 | ~0.7h | 286 (spec) | 1h | ~1.5h (2 CodeBuddy runs + audit fix run) | 1340 | Audit caught: verifier trusted embedded keys (forgery), no counts/outcome consistency. Fixed + tests. CodeBuddy looped once on cwd; prompts now say change approach after 2 identical failures. |
+| T1 | 12h | H1 riskiest spike: Circom ballot BN254 → Soroban verifier on testnet, Poseidon match, CPU measured (6h) / H2 nullifiers, reveal check, claim circuit (6h) | 2026-12-21 | | | | | | branch a/t1-h1 |
+| T2 | 10h | H1 building block: pure-Rust case_core (phases, tally, bonds, family cap) + property tests (4h) / H2 Soroban registry + CaseManager (6h) | 2026-12-21 | | | | | | branch b/t2-h1 |
+| T4 | 6h | H1 building block: judge engine, mech checks + 4 LLM adapters, golden fixtures (2.5h) / H2 watcher, decrypt, prove, submit (3.5h) | 2026-12-21 | | | | | | branch c/t4-h1 |
