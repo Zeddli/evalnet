@@ -14,10 +14,21 @@ export {
 } from "./merkle.js";
 export { buildBallotWitness, type BallotInput, type BallotWitness } from "./witness.js";
 export {
+  buildClaimWitness,
+  MAX_AMOUNT,
+  type ClaimInput,
+  type ClaimWitness,
+} from "./claim.js";
+export {
+  groth16Prove,
   proveBallot,
+  proveClaim,
   verifyLocally,
+  type BytesN32Hex,
+  type NodeProveResult,
   type ProveOptions,
   type ProveResult,
+  type SorobanProofBytes,
 } from "./prove.js";
 export {
   toFieldBytes,

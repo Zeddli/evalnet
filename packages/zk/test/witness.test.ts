@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { buildBallotWitness } from "../src/witness.js";
+import { buildClaimWitness, MAX_AMOUNT } from "../src/claim.js";
+import { FIELD_MODULUS } from "../src/poseidon.js";
 import { poseidon } from "../src/poseidon.js";
 import { buildMerkleTree, merklePath } from "../src/merkle.js";
 
@@ -100,5 +102,53 @@ describe("buildBallotWitness (IF-3)", () => {
     await expect(
       buildBallotWitness({ ...base, sk: 0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001n }),
     ).rejects.toThrow(/canonical/);
+  });
+});
+
+describe("buildClaimWitness (IF-3)", () => {
+  const base = {
+    caseId: 42n,
+    sk: 44n,
+    noteSecret: 0x6e6f74655f736563726574n,
+    amount: 1_000_000n,
+  };
+
+  it("computes nullifier and note_commit per IF-3", async () => {
+    const w = await buildClaimWitness(base);
+    const nullifier = await poseidon([base.sk, base.caseId]);
+    expect(w.nullifier).toBe(nullifier);
+    expect(w.noteCommit).toBe(await poseidon([base.noteSecret, base.amount, nullifier]));
+    expect(w.publicInputs).toEqual([42n, w.nullifier, w.noteCommit, base.amount]);
+    expect(w.circuitInput).toEqual({
+      case_id: "42",
+      nullifier: nullifier.toString(),
+      note_commit: w.noteCommit.toString(),
+      amount: "1000000",
+      sk: "44",
+      note_secret: base.noteSecret.toString(),
+    });
+  });
+
+  it("same sk gives the same nullifier for the same case; note_secret changes only the note", async () => {
+    const w1 = await buildClaimWitness(base);
+    const w2 = await buildClaimWitness({ ...base, noteSecret: 999n });
+    expect(w2.nullifier).toBe(w1.nullifier);
+    expect(w2.noteCommit).not.toBe(w1.noteCommit);
+    const w3 = await buildClaimWitness({ ...base, caseId: 43n });
+    expect(w3.nullifier).not.toBe(w1.nullifier);
+  });
+
+  it("rejects amount >= 2^128, negative amount and non-canonical secrets", async () => {
+    await expect(buildClaimWitness({ ...base, amount: MAX_AMOUNT })).rejects.toThrow(/2\^128/);
+    await expect(buildClaimWitness({ ...base, amount: -1n })).rejects.toThrow(/amount/);
+    await expect(
+      buildClaimWitness({
+        ...base,
+        sk: 0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001n,
+      }),
+    ).rejects.toThrow(/canonical/);
+    await expect(buildClaimWitness({ ...base, noteSecret: FIELD_MODULUS })).rejects.toThrow(
+      /canonical/,
+    );
   });
 });

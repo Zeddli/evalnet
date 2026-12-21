@@ -7,9 +7,11 @@
  *   fixtures/zk/ballot-fixture.json    — a real ballot proof + vk, both in
  *                                        snarkjs decimal form and in the
  *                                        Soroban byte layout
+ *   fixtures/zk/claim-fixture.json     — same, for the claim circuit
  *
- * Requires artifacts from `circuits/test.sh` (wasm, zkey, vkey json) unless
- * --no-proof is passed (then only poseidon vectors are written).
+ * Requires artifacts from `circuits/test.sh` (wasm, zkey, vkey json for BOTH
+ * circuits) unless --no-proof is passed (then only poseidon vectors are
+ * written).
  *
  * Run via: pnpm --filter @evalnet/zk make-fixtures [--no-proof]
  */
@@ -22,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import {
   FIELD_MODULUS,
   buildBallotWitness,
+  buildClaimWitness,
   buildMerkleTree,
   poseidon,
   toFieldBytes,
@@ -104,6 +107,77 @@ async function poseidonVectors(): Promise<{ vectors: PoseidonVector[] }> {
   return { vectors };
 }
 
+/**
+ * Proves `circuitInput` through the pinned snarkjs CLI (0.8.1) and verifies
+ * with the exported vkey. We do NOT call the snarkjs JS API here: under tsx
+ * its worker threads deadlock (works fine under plain node and vitest — see
+ * packages/zk tests for API coverage).
+ */
+async function cliProve(
+  circuit: string,
+  wasmPath: string,
+  zkeyPath: string,
+  vkeyPath: string,
+  circuitInput: Record<string, string | string[]>,
+): Promise<{ proof: Groth16ProofJson; publicSignals: string[] }> {
+  const tmpInput = path.join(circuitsBuild, `${circuit}_input.json`);
+  const tmpProof = path.join(circuitsBuild, `${circuit}_proof.json`);
+  const tmpPublic = path.join(circuitsBuild, `${circuit}_public.json`);
+  const tmpWtns = `${zkeyPath}.tmp.wtns`;
+  writeFileSync(tmpInput, JSON.stringify(circuitInput));
+  await run("snarkjs", ["wtns", "calculate", wasmPath, tmpInput, tmpWtns]);
+  await run("snarkjs", ["groth16", "prove", zkeyPath, tmpWtns, tmpProof, tmpPublic]);
+  await run("snarkjs", ["groth16", "verify", vkeyPath, tmpPublic, tmpProof]);
+  rmSync(tmpWtns, { force: true });
+
+  return {
+    proof: JSON.parse(readFileSync(tmpProof, "utf8")) as Groth16ProofJson,
+    publicSignals: JSON.parse(readFileSync(tmpPublic, "utf8")) as string[],
+  };
+}
+
+/** Shared fixture shape for ballot and claim. */
+function buildFixtureObject(args: {
+  circuit: string;
+  if3Order: string[];
+  witnessPublicInputs: bigint[];
+  proof: Groth16ProofJson;
+  vkJsonParsed: VerificationKeyJson;
+  reference: Record<string, unknown>;
+}): {
+  circuit: string;
+  curve: string;
+  if3_public_inputs: unknown;
+  soroban: unknown;
+  snarkjs: unknown;
+  reference: Record<string, unknown>;
+  meta: { constraints: number | null; generated_at: string };
+} {
+  return {
+    circuit: args.circuit,
+    curve: "bn254",
+    if3_public_inputs: {
+      order: args.if3Order,
+      /** canonical BytesN<32> big-endian hex */
+      hex: toSorobanPublicInputs(args.witnessPublicInputs.map((v) => v.toString())),
+    },
+    soroban: {
+      proof: toSorobanProof(args.proof as Groth16ProofJson),
+      vk: toSorobanVk(args.vkJsonParsed),
+    },
+    snarkjs: {
+      publicSignals: args.witnessPublicInputs.map((v) => v.toString()),
+      proof: args.proof,
+      verification_key: args.vkJsonParsed,
+    },
+    reference: args.reference,
+    meta: {
+      constraints: readConstraintCount(args.circuit),
+      generated_at: new Date().toISOString(),
+    },
+  };
+}
+
 async function ballotFixture() {
   const wasmPath = path.join(circuitsBuild, "ballot", "ballot_js", "ballot.wasm");
   const zkeyPath = path.join(circuitsBuild, "ballot.zkey");
@@ -129,39 +203,21 @@ async function ballotFixture() {
     memberIndex: 3,
   });
 
-  // Prove + verify through the pinned snarkjs CLI (0.8.1). We do NOT call the
-  // snarkjs JS API here: under tsx its worker threads deadlock (works fine
-  // under plain node and vitest — see packages/zk tests for API coverage).
-  const tmpInput = path.join(circuitsBuild, "ballot_input.json");
-  const tmpProof = path.join(circuitsBuild, "ballot_proof.json");
-  const tmpPublic = path.join(circuitsBuild, "ballot_public.json");
-  writeFileSync(tmpInput, JSON.stringify(witness.circuitInput));
-  await run("snarkjs", ["wtns", "calculate", wasmPath, tmpInput, `${zkeyPath}.tmp.wtns`]);
-  await run("snarkjs", ["groth16", "prove", zkeyPath, `${zkeyPath}.tmp.wtns`, tmpProof, tmpPublic]);
-  await run("snarkjs", ["groth16", "verify", vkeyPath, tmpPublic, tmpProof]);
-  rmSync(`${zkeyPath}.tmp.wtns`, { force: true });
-
-  const proof = JSON.parse(readFileSync(tmpProof, "utf8")) as Groth16ProofJson;
-  const publicSignals = JSON.parse(readFileSync(tmpPublic, "utf8")) as string[];
+  const { proof } = await cliProve(
+    "ballot",
+    wasmPath,
+    zkeyPath,
+    vkeyPath,
+    witness.circuitInput,
+  );
   const vkJsonParsed = JSON.parse(readFileSync(vkeyPath, "utf8")) as VerificationKeyJson;
 
-  return {
+  return buildFixtureObject({
     circuit: "ballot",
-    curve: "bn254",
-    if3_public_inputs: {
-      order: ["case_id", "committee_root", "nullifier", "vote_commit"],
-      /** canonical BytesN<32> big-endian hex */
-      hex: toSorobanPublicInputs(publicSignals),
-    },
-    soroban: {
-      proof: toSorobanProof(proof as Groth16ProofJson),
-      vk: toSorobanVk(vkJsonParsed),
-    },
-    snarkjs: {
-      publicSignals,
-      proof: proof,
-      verification_key: vkJsonParsed,
-    },
+    if3Order: ["case_id", "committee_root", "nullifier", "vote_commit"],
+    witnessPublicInputs: witness.publicInputs,
+    proof,
+    vkJsonParsed,
     reference: {
       /** demo committee leaves (id_commit = Poseidon(sk)) */
       member_id_commits_hex256: idCommits.map((v) => toFieldBytes(v)),
@@ -170,11 +226,51 @@ async function ballotFixture() {
       vote_commit_hex256: toFieldBytes(witness.voteCommit),
       id_commit_hex256: toFieldBytes(witness.idCommit),
     },
-    meta: {
-      constraints: readConstraintCount(),
-      generated_at: new Date().toISOString(),
+  });
+}
+
+/**
+ * Fixed demo claim: the same case (42) and sk as the ballot fixture (member
+ * 3, one of the winners), claiming a per-winner payout of 1000000 base units.
+ */
+async function claimFixture() {
+  const wasmPath = path.join(circuitsBuild, "claim", "claim_js", "claim.wasm");
+  const zkeyPath = path.join(circuitsBuild, "claim.zkey");
+  const vkeyPath = path.join(circuitsBuild, "claim_vkey.json");
+  for (const p of [wasmPath, zkeyPath, vkeyPath]) {
+    if (!readExists(p)) {
+      throw new Error(`missing build artifact ${p} — run circuits/test.sh first`);
+    }
+  }
+
+  const sk = 44n; // memberSks[3] — the ballot fixture's voter (a winner)
+  const witness = await buildClaimWitness({
+    caseId: 42n,
+    sk,
+    noteSecret: 0x6e6f74655f736563726574n, // "note_secret"
+    amount: 1_000_000n,
+  });
+
+  const { proof } = await cliProve(
+    "claim",
+    wasmPath,
+    zkeyPath,
+    vkeyPath,
+    witness.circuitInput,
+  );
+  const vkJsonParsed = JSON.parse(readFileSync(vkeyPath, "utf8")) as VerificationKeyJson;
+
+  return buildFixtureObject({
+    circuit: "claim",
+    if3Order: ["case_id", "nullifier", "note_commit", "amount"],
+    witnessPublicInputs: witness.publicInputs,
+    proof,
+    vkJsonParsed,
+    reference: {
+      nullifier_hex256: toFieldBytes(witness.nullifier),
+      note_commit_hex256: toFieldBytes(witness.noteCommit),
     },
-  };
+  });
 }
 
 function readExists(p: string): boolean {
@@ -186,9 +282,9 @@ function readExists(p: string): boolean {
   }
 }
 
-function readConstraintCount(): number | null {
+function readConstraintCount(circuit: string): number | null {
   try {
-    const info = readFileSync(path.join(circuitsBuild, "constraint_count.txt"), "utf8");
+    const info = readFileSync(path.join(circuitsBuild, `constraint_count_${circuit}.txt`), "utf8");
     const m = info.match(/# of Constraints: (\d+)/);
     return m ? Number(m[1]) : null;
   } catch {
@@ -206,14 +302,24 @@ async function main() {
   console.log(`wrote ${path.join(fixturesOut, "poseidon-vectors.json")}`);
 
   if (!NO_PROOF) {
-    const fixture = await ballotFixture();
+    const ballot = await ballotFixture();
     writeFileSync(
       path.join(fixturesOut, "ballot-fixture.json"),
-      JSON.stringify(fixture, null, 2) + "\n",
+      JSON.stringify(ballot, null, 2) + "\n",
     );
     console.log(
       `wrote ${path.join(fixturesOut, "ballot-fixture.json")} ` +
-        `(constraints: ${fixture.meta.constraints}, local verify: ok)`,
+        `(constraints: ${ballot.meta.constraints as number}, local verify: ok)`,
+    );
+
+    const claim = await claimFixture();
+    writeFileSync(
+      path.join(fixturesOut, "claim-fixture.json"),
+      JSON.stringify(claim, null, 2) + "\n",
+    );
+    console.log(
+      `wrote ${path.join(fixturesOut, "claim-fixture.json")} ` +
+        `(constraints: ${claim.meta.constraints as number}, local verify: ok)`,
     );
   }
 }

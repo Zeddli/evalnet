@@ -159,3 +159,60 @@ Verified against soroban-examples/groth16_verifier `bn254_verifier`
 5. `stellar contract invoke --cost` renders empty resource cells in this
    environment (CLI 30.0.1); numbers were taken from the RPC
    `simulateTransaction` `SorobanTransactionData` instead (authoritative).
+
+---
+
+# T1-H2 addendum — claim circuit (2026-12-21, branch `a/t1-h2`)
+
+## Claim circuit (`circuits/claim/claim.circom`)
+
+- Public inputs in IF-3 order: `[case_id, nullifier, note_commit, amount]`;
+  private: `sk, note_secret`.
+- Statements: `nullifier = Poseidon(sk, case_id)` (t=2);
+  `note_commit = Poseidon(note_secret, amount, nullifier)` (t=3);
+  `amount < 2^128` via `Num2Bits(128)`.
+- `snarkjs r1cs info`:
+
+  ```
+  Curve: bn-128
+  # of Wires:        1255
+  # of Constraints:  1251
+  # of Private Inputs: 2
+  # of Public Inputs:  4
+  # of Outputs: 0
+  ```
+
+  (ballot stays at 3626 constraints; `circuits/test.sh` now builds BOTH
+  circuits against one shared ptau with separate zkeys, scratch output by
+  default, `EXPORT_FIXTURES=1` to overwrite `fixtures/zk/`.)
+
+## Redeployment (real ballot_vk + claim_vk)
+
+- Contract ID: `CBSQFD7IJH34F3YMHAXDUILYNGCGGPB6VHU4T2IWJ7F3BZU5NQQHSOMY`
+  (deploy tx `cc8138e0d232f8291cf0db14aaaebbd9827bb9dfb0a0e5520f820108eebfb3c8`,
+  wasm hash `5b182e33...b065f867`).
+- On-chain verifies, both return `true`:
+  - ballot (circuit=1, tx `96a66521e89877150aed41fb6140bd659e702bcf297d634208082215aad47557`)
+  - claim (circuit=2, tx `2cac7023eb5abda0cca372e289a48d845d881be42dc4f61e43aa71b2ab6e6318`)
+- Resources (RPC `simulateTransaction`, default leeway):
+  - verify ballot: **32,630,189** CPU instructions (unchanged vs previous deploy)
+  - verify claim: **32,628,155** CPU instructions
+  - disk_read/write 0; resource fee 17,068–17,069 stroops
+  - host-side memory (claim, `cargo test -p groth16-verifier
+    claim_fixture_verify_fits_default_budget -- --nocapture`): 255,093 bytes
+  - both ≈ 8.2% of the 400M tx CPU budget (would still fit even the older
+    40M figure)
+- `deployments/testnet.json` updated; the previous instance
+  `CC2CHJVATRQAATDXPW7UUO4P6KS3KQK7FE5U2DH3TJQE7MH2Y6DA2V5X` (claim_vk =
+  ballot_vk placeholder) is recorded as superseded.
+
+## packages/zk node API (for T4-H2)
+
+- `proveBallot(input, {wasmPath, zkeyPath})` / `proveClaim(input,
+  {wasmPath, zkeyPath})` return `{ proof: SorobanProofBytes, publicInputs:
+  BytesN32Hex[] }` (IF-2 byte layout; canonical `BytesN<32>` hex in IF-3
+  order). Typed IF-3 inputs (`BallotInput` / `ClaimInput`), witness built
+  internally.
+- Runtime: works under plain node AND vitest; the snarkjs JS API deadlocks
+  under tsx (worker threads) — do not call the proving API from tsx-wrapped
+  scripts; `make-fixtures` shells out to the snarkjs CLI instead.

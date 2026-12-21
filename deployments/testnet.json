@@ -1,43 +1,62 @@
 {
   "network": "testnet",
-  "recorded_at": "2026-12-21T13:22:00Z",
+  "recorded_at": "2026-12-21T15:10:00Z",
   "deployer": {
     "alias": "evalnet-zk",
     "address": "GD6IBCRZHWOAV65244F52VAOURWTNEBBPRS2RILIU3OVCIQ4HICES4NJ"
   },
   "groth16-verifier": {
-    "contract_id": "CC2CHJVATRQAATDXPW7UUO4P6KS3KQK7FE5U2DH3TJQE7MH2Y6DA2V5X",
+    "contract_id": "CBSQFD7IJH34F3YMHAXDUILYNGCGGPB6VHU4T2IWJ7F3BZU5NQQHSOMY",
     "wasm": "target/wasm32v1-none/release/groth16_verifier.wasm",
+    "wasm_hash": "5b182e331334f6e21be80316da137a76d8912e13bbc131a665760f74b065f867",
     "sdk": "soroban-sdk =30.0.0",
     "deploy": {
       "method": "constructor (atomic): deploy -- --admin <addr> --ballot_vk <vk.json> --claim_vk <vk.json>",
-      "tx_hash": "237ec1938bed1b23be8ed21ed666570d50afa76c883b0416b5b2f416a71cac7b",
-      "note": "ballot_vk = claim_vk = fixtures/zk/ballot-fixture.json soroban.vk (claim circuit not built yet); admin stored for a future vk-rotation, not implemented"
+      "tx_hash": "cc8138e0d232f8291cf0db14aaaebbd9827bb9dfb0a0e5520f820108eebfb3c8",
+      "note": "T1-H2 redeploy: ballot_vk = fixtures/zk/ballot-fixture.json soroban.vk (real ballot circuit), claim_vk = fixtures/zk/claim-fixture.json soroban.vk (real claim circuit). CLI constructor-arg format: JSON object with field names, bare hex (no 0x). admin stored for a future vk-rotation, not implemented"
     },
     "verify_ballot_fixture": {
-      "tx_hash": "ad2c56507ca8c99f1476b3198553a796c3e26491d7b2fde47d4912f7647e7f05",
+      "tx_hash": "96a66521e89877150aed41fb6140bd659e702bcf297d634208082215aad47557",
       "result": true,
+      "circuit": 1,
       "public_inputs": "fixtures/zk/ballot-fixture.json if3_public_inputs.hex ([case_id, committee_root, nullifier, vote_commit])"
     },
+    "verify_claim_fixture": {
+      "tx_hash": "2cac7023eb5abda0cca372e289a48d845d881be42dc4f61e43aa71b2ab6e6318",
+      "result": true,
+      "circuit": 2,
+      "public_inputs": "fixtures/zk/claim-fixture.json if3_public_inputs.hex ([case_id, nullifier, note_commit, amount])"
+    },
     "poseidon_hash_onchain_check": {
-      "tx_hash": "(read-only invoke on instance CAK6EYI4NRGEYDSASTESTBKCQQ5NM4C67WTEILTRLYRQBMKXNQWR4FCB)",
+      "tx_hash": "(read-only invoke on instance CAK6EYI4NRGEYDSASTESTBKCQQ5NM4C67WTEILTRLYRQBMKXNQWR4FCB, T1-H1)",
       "note": "on-chain poseidon_hash([1,123]) == fixtures/zk/poseidon-vectors.json == 2955772e949ffb4d7859a02ff9b585e84f531dd2d4bb730232135c9de32e16ff"
     },
     "resources": {
-      "cpu_instructions": 32630189,
+      "verify_ballot_cpu_instructions": 32630189,
+      "verify_claim_cpu_instructions": 32628155,
       "disk_read_bytes": 0,
       "write_bytes": 0,
       "resource_fee_stroops": 17069,
-      "host_measured_memory_bytes": 255173,
-      "source": "RPC simulateTransaction SorobanTransactionData (deterministic for identical call data); memory from soroban-env-host budget (cargo test -p groth16-verifier fixture_verify_fits_default_budget -- --nocapture)"
+      "host_measured_memory_bytes": 255093,
+      "source": "RPC simulateTransaction SorobanTransactionData (deterministic for identical call data); memory from soroban-env-host budget (cargo test -p groth16-verifier claim_fixture_verify_fits_default_budget -- --nocapture)"
     },
-    "superseded": {
-      "note": "audit fix T1-H1: init() replaced by __constructor (init front-running fix); old instance used a separate init() tx",
-      "contract_id": "CAJNOGKM6N4BQT2CY6EZ7JRPEGNCW4E55AM3BX5FVEOISETJE7Q5WIAH",
-      "init_tx_hash": "ebf65e39059fe143472fda7d791be3911d6a3816469e7f9246d689becf60e836",
-      "verify_tx_hash": "e21c7845dd7c0a1a625779725763aa9e7a531c2dfdd9ed1c161b4f1aa1fce047",
-      "cpu_instructions": 32630507,
-      "recorded_at": "2026-12-21T13:15:00Z"
-    }
+    "superseded": [
+      {
+        "note": "T1-H2 redeploy: this instance had claim_vk = ballot_vk (claim circuit not built yet); replaced by CBSQFD7IJH34F3YMHAXDUILYNGCGGPB6VHU4T2IWJ7F3BZU5NQQHSOMY",
+        "contract_id": "CC2CHJVATRQAATDXPW7UUO4P6KS3KQK7FE5U2DH3TJQE7MH2Y6DA2V5X",
+        "deploy_tx_hash": "237ec1938bed1b23be8ed21ed666570d50afa76c883b0416b5b2f416a71cac7b",
+        "verify_tx_hash": "ad2c56507ca8c99f1476b3198553a796c3e26491d7b2fde47d4912f7647e7f05",
+        "cpu_instructions": 32630189,
+        "recorded_at": "2026-12-21T13:22:00Z"
+      },
+      {
+        "note": "audit fix T1-H1: init() replaced by __constructor (init front-running fix); old instance used a separate init() tx",
+        "contract_id": "CAJNOGKM6N4BQT2CY6EZ7JRPEGNCW4E55AM3BX5FVEOISETJE7Q5WIAH",
+        "init_tx_hash": "ebf65e39059fe143472fda7d791be3911d6a3816469e7f9246d689becf60e836",
+        "verify_tx_hash": "e21c7845dd7c0a1a625779725763aa9e7a531c2dfdd9ed1c161b4f1aa1fce047",
+        "cpu_instructions": 32630507,
+        "recorded_at": "2026-12-21T13:15:00Z"
+      }
+    ]
   }
 }
