@@ -86,50 +86,80 @@ export function deliverableHashOf(bytes: Uint8Array): Hex {
 
 // --- seal / open ---
 
+export interface SealedContent {
+  ciphertext: Uint8Array;
+  contentKey: Uint8Array;
+  contentNonce: Uint8Array;
+  spec_hash: Hex;
+  deliverable_hash: Hex;
+}
+
 /**
- * Seal content for the given committee members.
- *
- * Returns the ciphertext (the caller pins it to IPFS and writes the resulting
- * CID into `envelope.ciphertext_cid`) plus the envelope itself, with
- * `ciphertext_cid` left empty. The caller validates the final envelope with
- * envelopeSchema after setting the CID.
- *
- * @param memberPks registry x25519_pk per member G… address ("0x…" 32 B hex).
+ * Seal the outer content JSON with a fresh secretbox key and nonce.
+ * JSON.stringify preserves the gateway's existing plaintext byte layout;
+ * JCS is used only for spec_hash.
+ */
+export function sealContent(content: EnvelopeContent): SealedContent {
+  const contentKey = randomBytes(CONTENT_KEY_BYTES);
+  const contentNonce = randomBytes(NONCE_BYTES);
+  const contentBytes = new Uint8Array(Buffer.from(JSON.stringify(content), 'utf8'));
+  return {
+    ciphertext: nacl.secretbox(contentBytes, contentNonce, contentKey),
+    contentKey,
+    contentNonce,
+    spec_hash: specHashOf(content.brief),
+    deliverable_hash: deliverableHashOf(
+      new Uint8Array(Buffer.from(content.deliverable.bytes_b64, 'base64')),
+    ),
+  };
+}
+
+/** Wrap a content key for one member using a fresh ephemeral X25519 key. */
+export function wrapKey(contentKey: Uint8Array, memberPkHex: Hex): WrappedKey {
+  const epk = nacl.box.keyPair();
+  const nonce = randomBytes(NONCE_BYTES);
+  const boxed = nacl.box(contentKey, nonce, hexToBytes(memberPkHex), epk.secretKey);
+  if (boxed === null) {
+    throw new Error('wrapKey: box failed');
+  }
+  return {
+    epk: bytesToHex(epk.publicKey),
+    nonce: bytesToHex(nonce),
+    box: bytesToHex(boxed),
+  };
+}
+
+/** Assemble an IF-4 envelope from sealed content and per-member wraps. */
+export function buildEnvelope(
+  sealed: Pick<SealedContent, 'contentNonce' | 'spec_hash' | 'deliverable_hash'>,
+  ciphertextCid: string,
+  contentKeyWrapped: Record<string, WrappedKey> = {},
+): Envelope {
+  return {
+    v: 1,
+    alg: ALG,
+    ciphertext_cid: ciphertextCid,
+    content_nonce: bytesToHex(sealed.contentNonce),
+    content_key_wrapped: { ...contentKeyWrapped },
+    spec_hash: sealed.spec_hash,
+    deliverable_hash: sealed.deliverable_hash,
+  };
+}
+
+/**
+ * Seal content and wrap its key for the given committee members. The caller
+ * pins the ciphertext, fills ciphertext_cid, and validates the final envelope.
+ * This remains a thin composition for evaluator-node callers.
  */
 export function sealEnvelope(
   content: EnvelopeContent,
   memberPks: Record<string, Hex>,
 ): { envelope: Envelope; ciphertext: Uint8Array } {
-  const contentKey = randomBytes(CONTENT_KEY_BYTES);
-  const contentNonce = randomBytes(NONCE_BYTES);
-  const contentBytes = new Uint8Array(Buffer.from(JSON.stringify(content), 'utf8'));
-  const ciphertext = nacl.secretbox(contentBytes, contentNonce, contentKey);
-
-  const wrapped: Record<string, WrappedKey> = {};
-  for (const [addr, pkHex] of Object.entries(memberPks)) {
-    const epk = nacl.box.keyPair();
-    const nonce = randomBytes(NONCE_BYTES);
-    const boxed = nacl.box(contentKey, nonce, hexToBytes(pkHex), epk.secretKey);
-    if (boxed === null) {
-      throw new Error(`sealEnvelope: box failed for member ${addr}`);
-    }
-    wrapped[addr] = {
-      epk: bytesToHex(epk.publicKey),
-      nonce: bytesToHex(nonce),
-      box: bytesToHex(boxed),
-    };
-  }
-
-  const envelope: Envelope = {
-    v: 1,
-    alg: ALG,
-    ciphertext_cid: '',
-    content_nonce: bytesToHex(contentNonce),
-    content_key_wrapped: wrapped,
-    spec_hash: specHashOf(content.brief),
-    deliverable_hash: deliverableHashOf(new Uint8Array(Buffer.from(content.deliverable.bytes_b64, 'base64'))),
-  };
-  return { envelope, ciphertext };
+  const sealed = sealContent(content);
+  const wrapped = Object.fromEntries(
+    Object.entries(memberPks).map(([addr, pkHex]) => [addr, wrapKey(sealed.contentKey, pkHex)]),
+  );
+  return { envelope: buildEnvelope(sealed, '', wrapped), ciphertext: sealed.ciphertext };
 }
 
 /**

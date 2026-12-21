@@ -12,6 +12,8 @@ export const envSchema = z
     STELLAR_RPC_URL: z.url(),
     STELLAR_NETWORK_PASSPHRASE: z.string().min(1),
     CASE_MANAGER_ID: contractId,
+    /** EvaluatorRegistry contract instance (envelope watcher reads x25519_pk via get_evaluator). */
+    REGISTRY_ID: contractId.optional(),
     /** S… seed of the gateway account = the `gateway` address configured in CaseManager (IF-2). */
     GATEWAY_SECRET: secretSeed,
     /** G… address the x402 payments settle to (USDC). Must be the gateway account itself. */

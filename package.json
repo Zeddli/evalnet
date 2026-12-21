@@ -14,6 +14,9 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "esbuild"
-    ]
+    ],
+    "overrides": {
+      "@stellar/stellar-sdk": "17.5.0"
+    }
   }
 }

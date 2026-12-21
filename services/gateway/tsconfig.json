@@ -1,5 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": {},
-  "include": ["src", "test", "scripts"]
+  "include": ["src", "test", "scripts", "../../packages/zk/src/vendor.d.ts"]
 }

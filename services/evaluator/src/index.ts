@@ -10,3 +10,16 @@ export * from './adapters/gemini.js';
 export * from './adapters/deepseek.js';
 export * from './adapters/codebuddy.js';
 export * from './adapters/replay.js';
+export * from './envelope.js';
+export { bytesToHex, hexToBytes, type Hex } from './node/bytes.js';
+export {
+  decodeSelectedEvents,
+  selectedEventFilter,
+  WatcherError,
+  type EventsRpc,
+  type GetEventsRequestLike,
+  type SelectedCase,
+  type WatchEvent,
+  type WatchPage,
+} from './node/watcher.js';
+export { readContractFn } from './node/stellar.js';

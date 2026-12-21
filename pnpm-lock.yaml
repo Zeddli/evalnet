@@ -4,6 +4,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+overrides:
+  '@stellar/stellar-sdk': 17.5.0
+
 importers:
 
   .: {}
@@ -97,8 +100,8 @@ importers:
         specifier: workspace:*
         version: link:../../packages/zk
       '@stellar/stellar-sdk':
-        specifier: 17.4.0
-        version: 17.4.0
+        specifier: 17.5.0
+        version: 17.5.0
       ajv:
         specifier: ^8.17.1
         version: 8.20.0
@@ -713,11 +716,6 @@ packages:
   '@stellar/js-xdr@5.0.0':
     resolution: {integrity: sha512-HBDNKnxr+ecdaEmbZ0mcKkirOF8tXXEbWSw34P3wT40Tn3g+u+cCH17xAWZymzscq8cojHB8340pR8QNVaD32w==}
     engines: {node: '>=22.0.0', pnpm: '>=10.0.0'}
-
-  '@stellar/stellar-sdk@17.4.0':
-    resolution: {integrity: sha512-IX6gi62yWQ+6Oz56LsVEEeSViSOWJL3BkttftwVmVsu+62nLTWNVsCmTWEzwgNLT/q5HGP25OnlU+hhy2E4wwA==}
-    engines: {node: '>=22.12.0'}
-    hasBin: true
 
   '@stellar/stellar-sdk@17.5.0':
     resolution: {integrity: sha512-jjxOLZOC/7EPK2ck8IRA5SpZzE4rqPeB7SwsPmzHwOw8rFDJY8v26ovMJTLcCXsbp9spvqqYkJrkGQSxTyhbWg==}
@@ -2558,24 +2556,6 @@ snapshots:
       viem: 2.58.14(typescript@5.9.3)(zod@4.6.7)
 
   '@stellar/js-xdr@5.0.0': {}
-
-  '@stellar/stellar-sdk@17.4.0':
-    dependencies:
-      '@exodus/bytes': 1.16.0(@noble/hashes@2.5.1)
-      '@noble/ed25519': 3.3.0
-      '@noble/hashes': 2.5.1
-      '@stellar/js-xdr': 5.0.0
-      '@types/json-schema': 7.0.15
-      axios: 1.20.0
-      bignumber.js: 11.1.5
-      commander: 14.0.3
-      eventsource: 4.1.1
-      feaxios: 0.0.23
-      smol-toml: 1.9.1
-      uint8array-extras: 1.6.0
-    transitivePeerDependencies:
-      - debug
-      - supports-color
 
   '@stellar/stellar-sdk@17.5.0':
     dependencies:

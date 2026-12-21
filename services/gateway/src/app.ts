@@ -20,7 +20,7 @@ import {
   type TierName,
   type EvaluationRequest,
 } from './tiers.js';
-import { deliverableHash as deliverableHashOf, sealContent, specHash as specHashOf } from './envelope.js';
+import { buildEnvelope, sealContent } from '@evalnet/evaluator';
 import { JsonStore, type PendingOpenRecord } from './store.js';
 import { pinFile, pinJson } from './pinata.js';
 import { RevealScheduler } from './revealer.js';
@@ -250,15 +250,18 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
       sendError(res, 'not_found', `case ${id} not found`, 404);
       return;
     }
-    res.json({
-      v: 1,
-      alg: 'x25519-xsalsa20poly1305',
-      ciphertext_cid: rec.ciphertext_cid,
-      content_nonce: '0x' + rec.content_nonce_hex,
-      content_key_wrapped: {}, // re-encryption to committee members is T5-H2
-      spec_hash: rec.spec_hash,
-      deliverable_hash: rec.deliverable_hash,
-    });
+    res.json(
+      rec.envelope ?? {
+        // Compatibility for cases stored before committee wrapping was added.
+        v: 1,
+        alg: 'x25519-xsalsa20poly1305',
+        ciphertext_cid: rec.ciphertext_cid,
+        content_nonce: '0x' + rec.content_nonce_hex,
+        content_key_wrapped: {},
+        spec_hash: rec.spec_hash,
+        deliverable_hash: rec.deliverable_hash,
+      },
+    );
   });
 
   // Unknown routes: IF-6 error envelope.
@@ -527,18 +530,15 @@ function buildPendingRecord(
 ): PendingOpenRecord {
   const tierName: TierName = parsed.tier ?? DEFAULT_TIER;
 
-  const deliverableBytes = Buffer.from(parsed.deliverable.bytes_b64, 'base64');
-  const sHash = specHashOf(parsed.brief);
-  const dHash = deliverableHashOf(deliverableBytes);
-
   // IF-4: seal {brief, deliverable} with a fresh content key. Sealing happens
   // once here so retries reuse the same key, salts and ciphertext.
-  const sealed = sealContent(
-    parsed.brief,
-    { mime: parsed.deliverable.mime, bytes_b64: parsed.deliverable.bytes_b64 },
-    sHash,
-    dHash,
-  );
+  const sealed = sealContent({
+    brief: parsed.brief,
+    deliverable: {
+      mime: parsed.deliverable.mime,
+      bytes_b64: parsed.deliverable.bytes_b64,
+    },
+  });
 
   // Seed salts (IF-2 Web2 row): party 2 is always the gateway. Party 1 is
   // the buyer's salt — client-supplied commit, else gateway-generated and
@@ -562,12 +562,12 @@ function buildPendingRecord(
     origin,
     job_id: requestId,
     tier: tierName,
-    spec_hash: sHash,
-    deliverable_hash: dHash,
+    spec_hash: sealed.spec_hash,
+    deliverable_hash: sealed.deliverable_hash,
     sealed_ciphertext_b64: Buffer.from(sealed.ciphertext).toString('base64'),
-    envelope: sealed.envelope,
-    content_key_hex: sealed.contentKeyHex,
-    content_nonce_hex: sealed.envelope.content_nonce.slice(2),
+    envelope: buildEnvelope(sealed, ''),
+    content_key_hex: Buffer.from(sealed.contentKey).toString('hex'),
+    content_nonce_hex: Buffer.from(sealed.contentNonce).toString('hex'),
     gateway_salt_hex: gatewaySalt.toString('hex'),
     buyer_salt_hex: buyerSalt?.toString('hex'),
     buyer_seed_commit_hex: buyerCommit.toString('hex'),
@@ -678,6 +678,7 @@ export async function attemptPendingOpen(
       deliverable_hash: rec.deliverable_hash,
       ciphertext_cid: rec.ciphertext_cid!,
       envelope_cid: rec.envelope_cid,
+      envelope: rec.envelope,
       content_key_hex: rec.content_key_hex,
       content_nonce_hex: rec.content_nonce_hex,
       gateway_salt_hex: rec.gateway_salt_hex,

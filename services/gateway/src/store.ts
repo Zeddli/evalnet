@@ -1,6 +1,6 @@
 import { mkdirSync, renameSync, statSync, writeFileSync, closeSync, openSync, fsyncSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import type { Envelope } from './envelope.js';
+import type { Envelope } from '@evalnet/evaluator';
 import type { TransactionSubmission } from './stellar.js';
 
 /**
@@ -8,7 +8,9 @@ import type { TransactionSubmission } from './stellar.js';
  *
  * One JSON file in DATA_DIR, written atomically (tmp file + fsync + rename
  * + directory fsync), always with mode 0600: it holds the content key and
- * the seed salts that must never reach IPFS or the client.
+ * the seed salts that must never reach IPFS or the client. The gateway is a
+ * trusted plaintext participant in phase 1; phase 2 moves encryption to the
+ * client so the gateway no longer sees plaintext content or content keys.
  */
 
 export interface CaseRecord {
@@ -20,6 +22,8 @@ export interface CaseRecord {
   deliverable_hash: string;
   ciphertext_cid: string;
   envelope_cid?: string;
+  /** Latest pinned IF-4 envelope, including all committee wraps issued so far. */
+  envelope?: Envelope;
   /** Content key + nonce: LOCAL ONLY (never pinned). */
   content_key_hex: string;
   /** Hex without 0x (24-byte secretbox nonce). */
@@ -106,6 +110,8 @@ interface StoreShape {
   cases: Record<string, CaseRecord>;
   reveals: Record<string, RevealJob>;
   paid_unopened: Record<string, PendingOpenRecord>;
+  /** Inclusive ledger position for the selected-event envelope watcher. */
+  envelope_start_ledger?: number;
 }
 
 const EMPTY: StoreShape = { version: 1, cases: {}, reveals: {}, paid_unopened: {} };
@@ -170,6 +176,15 @@ export class JsonStore {
 
   putCase(rec: CaseRecord): void {
     this.data.cases[rec.case_id] = rec;
+    this.persist();
+  }
+
+  getEnvelopeStartLedger(): number | undefined {
+    return this.data.envelope_start_ledger;
+  }
+
+  setEnvelopeStartLedger(ledger: number): void {
+    this.data.envelope_start_ledger = ledger;
     this.persist();
   }
 
