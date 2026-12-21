@@ -1,0 +1,27 @@
+# T4-H2b (Lane C): evaluator node part 2 — prove, commit, reveal, finalize, claim through the OpenZeppelin Relayer; 4-node compose. Estimate 1.5h (+ relayer integration risk).
+Spec: docs/interfaces.md IF-2 (commit_ballot, reveal_ballot, finalize, claim, close_bonding, get_case, events), IF-3 (ballot/claim inputs, Merkle, note_commit). Existing on main: services/evaluator/src/node/* (watcher, keystore with per-case vote/salt/nullifier/vote_commit, run.ts stops at "judged"), packages/zk (proveBallot/proveClaim node API — plain node, NOT tsx; packages/zk/scripts/prove-cli.mjs shows the exact witness building), contracts/case-manager/tests/e2e.rs (shows the exact on-chain sequence with real proofs).
+PROVING KEYS: use circuits/keys/{ballot,claim}.{wasm,zkey} (canonical set matching the deployed verifier; verify SHA256SUMS at startup and refuse to run on mismatch).
+
+1. Relayer: read https://developers.stellar.org/docs/tools/openzeppelin-relayer (and linked OZ docs; curl into /tmp/evalnet-refs) and use the OZ Channels testnet service with OZ_RELAYER_API_KEY from env (never log it). commit_ballot/reveal_ballot/claim/finalize/close_bonding take NO auth, so the relayer's account can be the source. Implement `submitViaRelayer(contractId, fn, args)` per the docs (likely: send the unsigned/host-function XDR; follow the docs exactly). The operator's own key must NEVER sign or be the source for commit/reveal/claim (privacy: the relayer is the sender). post_bond and register stay operator-signed (public by design).
+   FALLBACK if Channels can't submit arbitrary Soroban invocations: a fresh throwaway fee-payer account per transaction funded by friendbot on testnet, clearly flagged in code + README note "testnet-only fallback; production uses the relayer". Report which path works.
+2. Phase driver in run.ts (idempotent, restart-safe, keystore status machine judged → committed → revealed → finalized → claimed):
+   - If bond deadline passed and phase is still Bonding: call close_bonding (via relayer).
+   - Committing: fetch members from get_case, each member's id_commit from registry.get_evaluator, find own index by own id_commit, build Merkle path, proveBallot with [case_id, committee_root(on-chain), nullifier, vote_commit]; check committee_root recomputed locally == on-chain before proving; commit via relayer.
+   - Revealing: reveal_ballot via relayer.
+   - After reveal deadline (or all revealed): finalize via relayer (tolerate "already finalized").
+   - Finalized and own nullifier won: proveClaim with amount = per_winner_payout from get_case, fresh note_secret persisted BEFORE submitting; claim via relayer. Losers do nothing.
+   - Timing jitter: random delay 0–N ledgers before commit/reveal/claim (configurable) to blur timing correlation; document the residual risk.
+3. docker-compose.yml at repo root + services/evaluator/Dockerfile: 4 node services (A deepseek-v4.1-flash/deepseek, B kimi-k3/moonshot, C glm-5.3/zhipu, D minimax-m3.1-flash/minimax), each with its own keystore volume and env file nodes/<x>.env (git-ignored; commit nodes/*.env.example). CodeBuddy CLI login inside containers is a problem — ALSO provide `scripts/run-nodes.sh` that runs the 4 nodes as local processes (the logged-in CodeBuddy works there) with per-node env files and logs under .run/. That script is the primary path for the demo.
+4. Tests: offline fake-RPC/fake-relayer tests for the whole phase machine incl. restart in each state, wrong-root refusal, loser doesn't claim, claim secret persisted before submit. One real-proof test that builds a ballot proof with circuits/keys and checks it with snarkjs verify against circuits/keys/ballot_vkey.json.
+Checks: pnpm -r typecheck, lint, test. Commit (exclude prompts/). Report the relayer path that works, with evidence (a real testnet tx hash of a no-auth call via the relayer, e.g. a get-only or harmless call — or reveal on a dummy case if needed).
+## Common rules (all lanes)
+- You are the implementer; a senior reviewer audits every line. Spec: docs/interfaces.md (frozen; do NOT edit docs/). Design: docs/architecture.md, docs/build-plan.md.
+- Pinned: soroban-sdk =30.0.0, Stellar CLI 30.0.1 (installed at /usr/local/bin/stellar), Node >=22.12, pnpm 10, circom 2.2.3, snarkjs 0.8.1.
+- Real, used code only. No stubs or fake passes. If something can't be done, stop and report precisely why.
+- If a command fails twice the same way, change approach (read source/types/docs) instead of retrying.
+- Clone any reference repo into /tmp/evalnet-refs/ (outside the repo). Never vendor large third-party trees; copy only the small files you need with their license header and a source URL comment.
+- No secrets in git. Testnet identities: `stellar keys generate <name> --network testnet --fund` (stored outside the repo).
+- Stay inside your lane's paths. If you must touch a shared file (root Cargo.toml members, pnpm-workspace), change only your line.
+- Commit on the current branch with clear messages when checks pass (do not push, do not merge). End with: files + line counts, exact check outputs, open risks.
+- Your shell working directory does NOT persist between tool calls. Start EVERY command with an absolute `cd /path/to/dir &&`.
+- Never call ./node_modules/.bin/* directly. From the repo root use `pnpm -C <pkg-dir> exec tsc --noEmit`, `pnpm -C <pkg-dir> test`, `pnpm -r typecheck`, `cargo test -p <crate>` — these work regardless of cwd.
