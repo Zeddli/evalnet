@@ -49,6 +49,15 @@ echo "==> 4. witness + prove + snarkjs verify + export fixtures (packages/zk)"
 # EXPORT_FIXTURES=1 overwrites fixtures/zk/ (then redeploy groth16-verifier).
 if [ "${EXPORT_FIXTURES:-0}" = "1" ]; then
   pnpm --filter @evalnet/zk make-fixtures
+  # The canonical key set travels with the fixtures: the deployed verifier pins
+  # the fixtures' vks, and nodes must prove with the matching zkeys.
+  mkdir -p keys
+  for c in "${CIRCUITS[@]}"; do
+    cp "build/${c}.zkey" "keys/${c}.zkey"
+    cp "build/${c}/${c}_js/${c}.wasm" "keys/${c}.wasm"
+    cp "build/${c}_vkey.json" "keys/${c}_vkey.json"
+  done
+  (cd keys && sha256sum ./*.zkey ./*.wasm ./*_vkey.json > SHA256SUMS)
 else
   ZK_FIXTURES_OUT="$PWD/build/fixtures" pnpm --filter @evalnet/zk make-fixtures
 fi
@@ -57,7 +66,7 @@ echo
 echo "OK. Artifacts:"
 echo "  circuits/build/{ballot,claim}.zkey, build/pot14_final.ptau (git-ignored)"
 if [ "${EXPORT_FIXTURES:-0}" = "1" ]; then
-  echo "  fixtures: fixtures/zk/ (committed)"
+  echo "  fixtures: fixtures/zk/ + canonical keys: circuits/keys/ (committed; redeploy groth16-verifier)"
 else
   echo "  fixtures: circuits/build/fixtures/ (scratch)"
 fi

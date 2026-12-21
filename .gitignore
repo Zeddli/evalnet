@@ -7,3 +7,4 @@ circuits/build/
 dist/
 .codebuddy/
 **/test_snapshots/
+!circuits/keys/*.zkey
