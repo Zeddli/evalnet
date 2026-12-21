@@ -127,7 +127,9 @@ fn finalize(e, case_id: u64) -> u32;                             // anyone, afte
 fn claim(e, case_id: u64, nullifier: BytesN<32>, note_commit: BytesN<32>, proof: Groth16Proof);
 fn get_case(e, case_id: u64) -> CaseView;
 ```
-- Seed salts: `buyer_seed_commit = sha256(buyer_salt)`; `seed = Poseidon(fr(buyer_salt), fr(gateway_salt), fr(prng_u256))` where `fr(x)` = 32 bytes with the top 3 bits cleared (fits < r). For Stellar-native and Web2 jobs the gateway supplies the buyer salt on the buyer's behalf unless the client supplies its own commit.
+- Seed salts: `buyer_seed_commit = sha256(buyer_salt)`; `seed = Poseidon(fr(buyer_salt), fr(gateway_salt), fr(prng_u256))` where `fr(x)` = 32 bytes with the top 3 bits cleared (fits < r). Who holds each salt (frozen 21 Dec):
+  - **Web2 / Base / Solana** (`caller = gateway`): party 1 is the buyer's salt, which the client may commit itself; otherwise the gateway generates it on the buyer's behalf. Party 2 is the gateway.
+  - **Stellar-native** (`caller = escrow`): party 1 is the client (buyer), committed at `fund`. Party 2 is the **provider (seller)**, committed at `submit`. Opposing interests, no gateway involved. `reveal_seed` needs no auth because knowing the salt preimage is the auth.
 - Withholding: if the seed deadline passes with a salt missing, the case is `Cancelled`, the buyer is refunded; a missing gateway salt slashes the gateway operator bond.
 
 Events (topics → data)
