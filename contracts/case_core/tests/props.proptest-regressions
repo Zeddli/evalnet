@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 629d6b66d04554c077722b42b50937ae8f80a6759a212a88ccb08a5a58f35615 # shrinks to tier = Low, honest_vote = 1, adversarial = [(false, false, None)]

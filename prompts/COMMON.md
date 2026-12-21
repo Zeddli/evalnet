@@ -7,3 +7,5 @@
 - No secrets in git. Testnet identities: `stellar keys generate <name> --network testnet --fund` (stored outside the repo).
 - Stay inside your lane's paths. If you must touch a shared file (root Cargo.toml members, pnpm-workspace), change only your line.
 - Commit on the current branch with clear messages when checks pass (do not push, do not merge). End with: files + line counts, exact check outputs, open risks.
+- Your shell working directory does NOT persist between tool calls. Start EVERY command with an absolute `cd /path/to/dir &&`.
+- Never call ./node_modules/.bin/* directly. From the repo root use `pnpm -C <pkg-dir> exec tsc --noEmit`, `pnpm -C <pkg-dir> test`, `pnpm -r typecheck`, `cargo test -p <crate>` — these work regardless of cwd.

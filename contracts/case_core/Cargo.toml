@@ -1,0 +1,11 @@
+[package]
+name = "evalnet-case-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[dev-dependencies]
+proptest = "1"
