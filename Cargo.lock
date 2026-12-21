@@ -851,6 +851,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "evalnet-stellar-escrow"
+version = "0.1.0"
+dependencies = [
+ "evalnet-case-manager",
+ "evalnet-registry",
+ "evalnet-shared",
+ "groth16-verifier",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "fastrand"
 version = "2.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

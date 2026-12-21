@@ -16,4 +16,4 @@ Roles: Claude (Opus) = architect, prompter, auditor. CodeBuddy CLI = implementer
 | T2-H2b | 3h | (no further split: wiring on tested H2a + H1 parts) | 2026-12-21 | | | | | | branch b/t2-h2b |
 | T4-H2 | 3.5h | Split: H2a watch/bond/fetch/decrypt/judge/keystore (2h) / H2b prove + relayer submit + claim + compose (1.5h) | 2026-12-21 | | | | | | branch c/t4-h2a |
 | T5 | 5h | H1 x402 POST → IPFS → open_case → seed reveals (2.5h) / H2 committee re-encrypt, webhook, GET, MCP, MPP (2.5h) | 2026-12-21 | | | | | | branch c/t5-h1 |
-| T8 | 3h | H1 escrow state machine + CaseManager wiring (1.5h) / H2 muxed W-address per job (1.5h) | 2026-12-21 | | | | | | branch b/t8-h1 |
+| T8 | 3h | H1 escrow state machine + CaseManager wiring (1.5h) / H2 muxed W-address per job (1.5h) | 2026-12-21 | H1 ~1h (1 run, clean) | 1290 | H2 1.5h | | | Nested fee auth tested under real enforcement. PASS-settle test ignored until T2-H2b. Found: case-manager wasm lacks soroban-sdk alloc feature. |

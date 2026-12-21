@@ -6,6 +6,7 @@ members = [
     "contracts/groth16-verifier",
     "contracts/registry",
     "contracts/case-manager",
+    "contracts/stellar-escrow",
 ]
 
 [workspace.dependencies]
