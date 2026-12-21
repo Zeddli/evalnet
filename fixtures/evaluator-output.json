@@ -1,0 +1,26 @@
+{
+  "v": 1,
+  "case_id": "42",
+  "per_criterion": [
+    {
+      "id": "c1",
+      "pass": true,
+      "evidence": "deliverable parses as a JSON object"
+    },
+    {
+      "id": "c2",
+      "pass": true,
+      "evidence": "tsc --noEmit exits 0"
+    },
+    {
+      "id": "c3",
+      "pass": true,
+      "evidence": "failure handling covered for all exports"
+    }
+  ],
+  "vote": 1,
+  "model": {
+    "family": "claude",
+    "id": "claude-sonnet-5-5"
+  }
+}

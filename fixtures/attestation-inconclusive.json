@@ -1,0 +1,31 @@
+{
+  "v": 1,
+  "case_id": "44",
+  "job_ref": {
+    "chain": "base-sepolia",
+    "contract": "0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
+    "job_id": "44"
+  },
+  "spec_hash": "0xd51677f1a30f39f12a4df56c01a8569c417ca86d6414df00a646d6046efc3809",
+  "deliverable_hash": "0x440290369208ab42a1814296e9c1d26bd5cf15d8d81334623d4475f96669d811",
+  "tier": "medium",
+  "outcome": "INCONCLUSIVE",
+  "counts": {
+    "approve": 2,
+    "reject": 2,
+    "abstain": 3
+  },
+  "stellar": {
+    "network": "testnet",
+    "contract": "CAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+    "ledger": 123456,
+    "tx_hash": "efefefefefefefefefefefefefefefefefefefefefefefefefefefefefefefef"
+  },
+  "issued_at": 1766300000,
+  "sig": {
+    "ed25519": "0xe4e1a4d83465b38ba09d77fd918919b7167db2cb293fc795e9f55087531eeb44d864cfb6e47320fb5eeabf16374848688680fe967ff0b8994f39a3ac3999530e",
+    "secp256k1": "0xfbb95e0fb6960b67a39cf58825f9e406f68cee1d50de0e8e53fc233a8e3f4178752ece1324852dd5ace9d2565d83aa3e2edaad90cc9104610e55cd55b793e3a91b",
+    "ed25519_pk": "0xd75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a",
+    "secp256k1_addr": "0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a"
+  }
+}

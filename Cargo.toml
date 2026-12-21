@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["contracts/shared"]
+
+[workspace.dependencies]
+soroban-sdk = "=30.0.0"
+
+[profile.release]
+opt-level = "z"
+overflow-checks = true
+lto = true
+panic = "abort"
+codegen-units = 1

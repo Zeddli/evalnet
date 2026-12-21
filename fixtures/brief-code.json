@@ -1,0 +1,41 @@
+{
+  "v": 1,
+  "title": "Review the submitted TypeScript module for correctness",
+  "criteria": [
+    {
+      "id": "c1",
+      "text": "Returns valid JSON matching schema S",
+      "must": true,
+      "check": "mech",
+      "mech_spec": {
+        "kind": "json_schema",
+        "schema": {
+          "type": "object"
+        }
+      }
+    },
+    {
+      "id": "c2",
+      "text": "Module typechecks under TypeScript strict mode",
+      "must": true,
+      "check": "mech",
+      "mech_spec": {
+        "kind": "test_cmd",
+        "cmd": "tsc --noEmit"
+      }
+    },
+    {
+      "id": "c3",
+      "text": "Explains the failure handling of each exported function",
+      "must": false,
+      "check": "llm"
+    }
+  ],
+  "format": {
+    "mime": [
+      "application/json"
+    ],
+    "max_bytes": 1048576
+  },
+  "deadline": 1766400000
+}

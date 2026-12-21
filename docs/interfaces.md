@@ -1,0 +1,286 @@
+# EvalNet frozen interfaces (IF-1 … IF-6)
+
+Frozen 21 Dec 2026 (T0). Changes only via a PR that touches this file, reviewed by every lane affected.
+Items marked **TBC(T1-H1)** are confirmed or corrected by the ZK spike and then frozen.
+
+## 0. Common encodings
+
+| Thing | Encoding |
+|---|---|
+| 32-byte hash / field element in JSON | `0x` + 64 lowercase hex chars |
+| `case_id` | u64. JSON: decimal **string** (no float loss). Soroban: `u64`. EVM: `uint64`. Circuit: field element `case_id` (< 2^64, so always canonical) |
+| Amounts | i128 in token base units. JSON: decimal string |
+| Field element bytes | 32 bytes big-endian, must be `< r` (BN254 scalar modulus). Non-canonical inputs are rejected, never reduced |
+| Booleans in circuits | `0` / `1` field elements |
+| Time | Stellar ledgers (u32) on-chain; Unix seconds (integer) in JSON |
+
+Enums (same numeric codes everywhere):
+
+| Enum | Values |
+|---|---|
+| `Tier` | `low`=1 (n=4,f=1), `medium`=2 (n=7,f=2, default), `high`=3 (n=10,f=3) |
+| `Outcome` | `PASS`=1, `FAIL`=2, `INCONCLUSIVE`=3 (0 is invalid) |
+| `Chain` | `stellar-testnet`=1, `base-sepolia`=2, `solana-devnet`=3, `web2`=4 |
+| `Party` | `buyer`=1, `gateway`=2 |
+| `Phase` | `Seeding`=1, `Bonding`=2, `Committing`=3, `Revealing`=4, `Finalized`=5, `Cancelled`=6 |
+
+BFT: `f = n_f(tier)`, threshold `t = 2f+1`. `abstain = n − approve − reject` (members that did not reveal). Family cap = f.
+
+---
+
+## IF-1 Verdict attestation
+
+```json
+{
+  "v": 1,
+  "case_id": "42",
+  "job_ref": {"chain": "base-sepolia", "contract": "0xabc…", "job_id": "7"},
+  "spec_hash": "0x…",
+  "deliverable_hash": "0x…",
+  "tier": "medium",
+  "outcome": "PASS",
+  "counts": {"approve": 5, "reject": 1, "abstain": 1},
+  "stellar": {"network": "testnet", "contract": "C…", "ledger": 123456, "tx_hash": "…"},
+  "issued_at": 1766300000,
+  "sig": {"ed25519": "0x…", "secp256k1": "0x…", "ed25519_pk": "0x…", "secp256k1_addr": "0x…"}
+}
+```
+
+Rules
+- `job_ref.contract`: EVM → lowercase `0x` address; Solana → base58 program id; Stellar → `C…` strkey; Web2 → gateway origin, e.g. `https://gw.example`.
+- `job_ref.job_id`: decimal string for EVM/Solana/Stellar; opaque string ≤ 64 bytes for Web2.
+- `stellar.tx_hash`: 64 lowercase hex chars, no `0x` (Stellar convention).
+- The **signed body** is the attestation with the `sig` key removed.
+
+**ed25519 / Solana / Web2 digest**
+1. Canonical JSON (RFC 8785 JCS: keys sorted by UTF-16 code units, no whitespace, UTF-8, integers only).
+2. `digest = sha256("EvalNet/attestation/v1\n" || jcs_bytes)`.
+3. `sig.ed25519 = ed25519_sign(relayer_ed25519_sk, digest)` (64 bytes). Solana verifies the same 32-byte `digest` message via the Ed25519 program.
+
+**secp256k1 / EVM digest**
+```solidity
+bytes32 structHash = keccak256(abi.encode(
+  keccak256("EvalNet/attestation/v1"),
+  uint8(v),               // 1
+  uint64(case_id),
+  uint8(chain),           // Chain enum
+  keccak256(bytes(job_ref.contract)),   // the exact JSON string, lowercase for EVM
+  keccak256(bytes(job_ref.job_id)),
+  bytes32(spec_hash),
+  bytes32(deliverable_hash),
+  uint8(tier),
+  uint8(outcome),
+  uint16(approve), uint16(reject), uint16(abstain),
+  uint32(stellar.ledger),
+  bytes32(stellar_tx_hash),
+  uint64(issued_at)
+));
+digest = toEthSignedMessageHash(structHash)   // "\x19Ethereum Signed Message:\n32" || structHash
+```
+`sig.secp256k1` = 65 bytes `r||s||v` (v ∈ {27,28}), low-s. Verified with OpenZeppelin `ECDSA.recover`.
+Fields not in the EVM digest (`stellar.network`, `stellar.contract`) are fixed per deployment and checked by configuration.
+
+**Consistency rules** (part of the schema): `approve + reject + abstain == n(tier)`; `outcome == PASS` iff `approve ≥ 2f+1`, `FAIL` iff `reject ≥ 2f+1`, else `INCONCLUSIVE`.
+
+**`verify-attestation`** (packages/attestation) accepts iff: schema valid; both signatures valid for the **configured trusted keys** (the keys embedded in `sig` are informational only and must equal the configured ones; verifying without configured keys is an error); and (when an RPC URL is given) the `("case","verdict")` event of `stellar.contract` for `case_id` at `stellar.ledger` matches `outcome` and `counts`, and the case's `spec_hash`/`deliverable_hash`/`job_ref`/`tier` from `get_case` match.
+
+---
+
+## IF-2 Soroban ABI (EvaluatorRegistry, CaseManager, Groth16Verifier)
+
+Types
+```rust
+#[contracttype] pub struct JobRef { pub chain: u32, pub contract: String, pub job_id: String }
+#[contracttype] pub struct Groth16Proof { pub a: BytesN<64>, pub b: BytesN<128>, pub c: BytesN<64> }
+// G1 = x||y, G2 = x.c1||x.c0||y.c1||y.c0, each coord 32 B big-endian (EIP-197 order). TBC(T1-H1) against soroban-examples/groth16_verifier.
+#[contracttype] pub struct CaseView {
+  pub case_id: u64, pub job_ref: JobRef, pub spec_hash: BytesN<32>, pub deliverable_hash: BytesN<32>,
+  pub tier: u32, pub phase: u32, pub members: Vec<Address>, pub committee_root: BytesN<32>,
+  pub deadlines: Deadlines, pub approve: u32, pub reject: u32, pub outcome: u32, // 0 until finalized
+  pub bond: i128, pub fee: i128,
+}
+#[contracttype] pub struct Deadlines { pub seed: u32, pub bond: u32, pub commit: u32, pub reveal: u32, pub claim: u32 }
+```
+
+EvaluatorRegistry
+```rust
+fn init(e, admin: Address, stake_token: Address, min_stake: i128, exit_delay_ledgers: u32);
+fn register(e, operator: Address, stake: i128, id_commit: BytesN<32>, family: Symbol, x25519_pk: BytesN<32>, endpoint: String); // operator.require_auth
+fn top_up(e, operator: Address, amount: i128);
+fn request_exit(e, operator: Address);
+fn withdraw_stake(e, operator: Address);       // after exit_delay and no open case
+fn get_evaluator(e, operator: Address) -> EvaluatorView; // {stake, id_commit, family, x25519_pk, endpoint, status, strikes}
+fn eligible(e) -> Vec<Address>;
+```
+
+CaseManager
+```rust
+fn init(e, admin: Address, registry: Address, verifier: Address, fee_token: Address, gateway: Address, escrow: Address);
+fn open_case(e, caller: Address, job_ref: JobRef, spec_hash: BytesN<32>, deliverable_hash: BytesN<32>,
+             tier: u32, fee: i128, buyer_seed_commit: BytesN<32>, gateway_seed_commit: BytesN<32>) -> u64;
+             // caller ∈ {gateway, escrow}, require_auth; fee transferred in
+fn reveal_seed(e, case_id: u64, party: u32, salt: BytesN<32>);   // commit = sha256(salt); draws committee when both are in
+fn post_bond(e, case_id: u64, operator: Address);                // operator.require_auth; amount = case.bond
+fn commit_ballot(e, case_id: u64, nullifier: BytesN<32>, vote_commit: BytesN<32>, proof: Groth16Proof); // no auth: proof is the auth
+fn reveal_ballot(e, case_id: u64, nullifier: BytesN<32>, vote: u32, salt: BytesN<32>);
+fn finalize(e, case_id: u64) -> u32;                             // anyone, after reveal deadline or when all revealed
+fn claim(e, case_id: u64, nullifier: BytesN<32>, note_commit: BytesN<32>, proof: Groth16Proof);
+fn get_case(e, case_id: u64) -> CaseView;
+```
+- Seed salts: `buyer_seed_commit = sha256(buyer_salt)`; `seed = Poseidon(fr(buyer_salt), fr(gateway_salt), fr(prng_u256))` where `fr(x)` = 32 bytes with the top 3 bits cleared (fits < r). For Stellar-native and Web2 jobs the gateway supplies the buyer salt on the buyer's behalf unless the client supplies its own commit.
+- Withholding: if the seed deadline passes with a salt missing, the case is `Cancelled`, the buyer is refunded; a missing gateway salt slashes the gateway operator bond.
+
+Events (topics → data)
+| Topics | Data |
+|---|---|
+| `("case","opened")` | `(case_id, job_ref, tier)` |
+| `("case","selected")` | `(case_id, members: Vec<Address>, committee_root)` |
+| `("case","bonded")` | `(case_id, operator)` |
+| `("ballot","committed")` | `(case_id, nullifier)` |
+| `("ballot","revealed")` | `(case_id, nullifier, vote)` |
+| `("case","verdict")` | `(case_id, outcome, approve, reject, abstain)` |
+| `("case","claimed")` | `(case_id, nullifier)` |
+| `("case","cancelled")` | `(case_id, reason: u32)` |
+
+Errors (`#[contracterror]`, shared numbering)
+| Code | Name |
+|---|---|
+| 1 | `AlreadyInitialized` |
+| 2 | `NotAuthorized` |
+| 3 | `CaseNotFound` |
+| 4 | `WrongPhase` |
+| 5 | `DeadlinePassed` |
+| 6 | `DeadlineNotReached` |
+| 7 | `BadSeedReveal` |
+| 8 | `NotCommitteeMember` |
+| 9 | `AlreadyBonded` |
+| 10 | `NullifierUsed` |
+| 11 | `InvalidProof` |
+| 12 | `NonCanonicalField` |
+| 13 | `CommitmentMismatch` |
+| 14 | `InvalidVote` |
+| 15 | `NotWinner` |
+| 16 | `AlreadyClaimed` |
+| 17 | `InsufficientEligible` |
+| 18 | `FamilyCapUnsatisfiable` |
+| 19 | `InsufficientStake` |
+| 20 | `ExitPending` |
+| 21 | `InvalidTier` |
+
+Groth16Verifier
+```rust
+fn init(e, admin: Address, ballot_vk: VerificationKey, claim_vk: VerificationKey); // stored once
+fn verify(e, circuit: u32 /*1=ballot,2=claim,3=withdraw*/, proof: Groth16Proof, public_inputs: Vec<BytesN<32>>) -> bool;
+```
+
+Deadlines per tier (ledgers, ~5 s each; demo values, configurable at init)
+| Tier | seed | bond | commit | reveal | claim |
+|---|---|---|---|---|---|
+| low | +24 | +60 | +360 | +120 | +17280 |
+| medium | +24 | +60 | +480 | +120 | +17280 |
+| high | +24 | +60 | +600 | +120 | +17280 |
+Each is relative to the end of the previous phase.
+
+Bond and payout: every member posts `bond` (same for the case). Winners (vote == outcome, or any revealed vote on INCONCLUSIVE) claim `bond + fee_share`, `fee_share = floor(fee_evaluators / winners)`; remainder to treasury. Non-revealers' bonds and losers' bonds go to treasury. On INCONCLUSIVE the buyer's job escrow is refunded; the evaluation fee is still spent.
+
+---
+
+## IF-3 Circuit public inputs and Poseidon
+
+Poseidon: circomlib BN254 Poseidon (`circomlibjs.buildPoseidon`), t = inputs + 1, full rounds 8, partial rounds per circomlib table (t=2:56, t=3:57, t=4:56). **TBC(T1-H1):** output must equal the Soroban Poseidon host function on the same inputs; the match test and parameters are recorded here.
+
+| Value | Definition |
+|---|---|
+| `id_commit` | `Poseidon(sk)` |
+| `nullifier` | `Poseidon(sk, case_id)` |
+| `vote_commit` | `Poseidon(vote, salt, nullifier)` |
+| `committee_root` | Poseidon binary Merkle, depth 4, `node = Poseidon(left, right)`, leaves = members' `id_commit` in `members[]` order, empty leaves = `0` |
+| `note_commit` | `Poseidon(note_secret, amount, nullifier)` (amount = per-winner payout) |
+
+Ballot circuit public inputs, in this order: `[case_id, committee_root, nullifier, vote_commit]`
+Private: `sk, path_elements[4], path_index[4] (bits), vote, salt`.
+
+Claim circuit public inputs, in this order: `[case_id, nullifier, note_commit]`
+Private: `sk, note_secret, amount`. (amount is checked on-chain by recomputing the expected payout; TBC whether it becomes public.)
+
+Encoding into Soroban: each public input is `BytesN<32>` big-endian, checked `< r` (`NonCanonicalField`), then converted to `Bn254Fr`.
+
+---
+
+## IF-4 Encrypted payload envelope
+
+```json
+{
+  "v": 1,
+  "alg": "x25519-xsalsa20poly1305",
+  "ciphertext_cid": "bafy…",
+  "content_nonce": "0x…24 bytes",
+  "content_key_wrapped": {
+    "<member G… address>": {"epk": "0x…32", "nonce": "0x…24", "box": "0x…"}
+  },
+  "spec_hash": "0x…",
+  "deliverable_hash": "0x…"
+}
+```
+- Content = UTF-8 JSON `{"brief": <IF-5 brief>, "deliverable": {"mime": "...", "bytes_b64": "..."}}`, sealed with `secretbox(content_key, content_nonce)` (tweetnacl).
+- `content_key` (32 random bytes) wrapped per member with `nacl.box` from a fresh ephemeral key `epk` to the member's registry `x25519_pk`.
+- `spec_hash = sha256(JCS(brief))`; `deliverable_hash = sha256(deliverable raw bytes)`. Nodes recompute both after decrypting and vote reject (all criteria fail, evidence `"hash mismatch"`) on mismatch.
+- The envelope itself is pinned to IPFS; its CID is delivered off-chain via `GET /v1/cases/:case_id/envelope` on the gateway (and later in an event).
+
+---
+
+## IF-5 Brief and evaluator output
+
+Brief
+```json
+{
+  "v": 1,
+  "title": "string",
+  "criteria": [
+    {"id": "c1", "text": "Returns valid JSON matching schema S", "must": true, "check": "mech",
+     "mech_spec": {"kind": "json_schema", "schema": {}}},
+    {"id": "c2", "text": "Covers all 5 listed competitors", "must": true, "check": "llm"}
+  ],
+  "format": {"mime": ["application/json"], "max_bytes": 1048576},
+  "deadline": 1766400000
+}
+```
+`mech_spec.kind` ∈ `mime` | `max_bytes` | `json_schema` | `regex` | `contains` | `test_cmd` (sandboxed, phase 2 for untrusted code).
+
+Evaluator output
+```json
+{
+  "v": 1,
+  "case_id": "42",
+  "per_criterion": [{"id": "c1", "pass": true, "evidence": "≤ 500 chars"}],
+  "vote": 1,
+  "model": {"family": "claude", "id": "claude-sonnet-5-5"}
+}
+```
+`vote = 1` (approve) iff every `must:true` criterion passes; else `0`. Format violations (mime, max_bytes, deadline) fail all criteria.
+
+---
+
+## IF-6 Gateway API and MCP tools
+
+REST
+| Route | Body / result |
+|---|---|
+| `POST /v1/evaluations` | Body `{brief, deliverable?: {mime, bytes_b64}, deliverable_url?, tier?: "low"\|"medium"\|"high", callback_url?, job_ref?, buyer_seed_commit?}`. No payment → `402` with x402 `PaymentRequired` (scheme `exact`, network `stellar:testnet`, asset USDC SAC, `amount` per tier). Paid → `202 {case_id, status:"opened", spec_hash, deliverable_hash, stellar:{contract, tx_hash}}` |
+| `GET /v1/evaluations/:case_id` | `200 {case_id, phase, outcome?, counts?, attestation?}` |
+| `GET /v1/cases/:case_id/envelope` | `200 IF-4` (members only see their wrapped key work) |
+| `GET /v1/attestation/keys` | `200 {ed25519_pk, secp256k1_addr}` |
+| `POST /v1/attestations/verify` | Body IF-1 → `200 {valid: bool, reasons: [string]}` |
+
+Fees per tier (USDC base units, 7 decimals on Stellar): low `5000000` (0.5), medium `10000000` (1.0), high `15000000` (1.5).
+
+Webhook: `POST callback_url` with body `{"event": "verdict", "attestation": IF-1}` and header `X-EvalNet-Signature: <hex ed25519 over sha256 of raw body>`. Retries with backoff up to 6 times.
+
+Errors: JSON `{"error": {"code": "string", "message": "string"}}`; codes `bad_request`, `payment_required`, `not_found`, `brief_invalid`, `too_large`, `upstream_unavailable`.
+
+MCP tools (stdio and streamable HTTP)
+| Tool | Input | Output |
+|---|---|---|
+| `request_evaluation` | `{brief, deliverable?, deliverable_url?, tier?}` (payment through the server's configured x402 wallet) | `{case_id, status}` |
+| `get_verdict` | `{case_id}` | `{phase, outcome?, counts?, attestation?}` |
+| `verify_attestation` | `{attestation}` | `{valid, reasons}` |
