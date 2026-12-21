@@ -200,8 +200,16 @@ Poseidon: circomlib BN254 Poseidon (`circomlibjs.buildPoseidon`), t = inputs + 1
 Ballot circuit public inputs, in this order: `[case_id, committee_root, nullifier, vote_commit]`
 Private: `sk, path_elements[4], path_index[4] (bits), vote, salt`.
 
-Claim circuit public inputs, in this order: `[case_id, nullifier, note_commit]`
-Private: `sk, note_secret, amount`. (amount is checked on-chain by recomputing the expected payout; TBC whether it becomes public.)
+Claim circuit public inputs, in this order: `[case_id, nullifier, note_commit, amount]`
+Private: `sk, note_secret`. Proves `nullifier = Poseidon(sk, case_id)` and `note_commit = Poseidon(note_secret, amount, nullifier)`.
+- `amount` is public (frozen 21 Dec): the contract sets it to the case's `per_winner_payout` and checks the proof against it. Every winner of a case gets the same amount, so it reveals nothing about who voted how.
+- Winner check is on-chain: the contract knows each revealed `(nullifier, vote)` from `reveal_ballot` and pays only nullifiers whose vote won (all revealed on INCONCLUSIVE). The proof only shows the submitter knows `sk`, so a relayer can't redirect the note.
+
+### Sortition (CaseManager, deterministic; anyone can recompute it)
+- `seed` as in IF-2. For draw `i = 0, 1, 2, …`: `r_i = Poseidon(seed, i)` as a 256-bit big-endian integer; `ticket = r_i mod total_stake_of_remaining`; walk the remaining eligible evaluators in registry order (ascending registration index), subtracting stakes, and pick the one where the ticket lands. Remove the pick and repeat (draw without replacement).
+- The draw order is the candidate ranking passed to `case_core::select_with_cap`, which skips family-cap violations. Draw until `n` are selected or none remain (`InsufficientEligible`/`FamilyCapUnsatisfiable`).
+- Bond refusers are replaced by continuing the same draw sequence (next `i`).
+- `members[]` = selected operators in selection order. `committee_root` uses their `id_commit`s in that order.
 
 Encoding into Soroban: each public input is `BytesN<32>` big-endian, checked `< r` (`NonCanonicalField`), then converted to `Bn254Fr`.
 
