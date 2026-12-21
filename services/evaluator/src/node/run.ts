@@ -1,14 +1,23 @@
 /**
- * Evaluator node orchestrator, part 1 (docs/build-plan.md T4-H2a):
+ * Evaluator node orchestrator (docs/build-plan.md T4-H2a + H2b):
  *
  *   watch ("case","selected") → post_bond → fetch + decrypt → judge
- *   → store vote + fresh salt in the keystore (status "judged")
+ *   → commit_ballot → reveal_ballot → finalize → claim
  *
- * It stops there: H2b proves the ballot and submits commit/reveal/claim
- * through the OpenZeppelin Relayer. On a hash mismatch between the
- * decrypted payload, the envelope and on-chain get_case, the vote is 0
- * with evidence "hash mismatch" (IF-4) and the judge model is not called.
+ * H2a (bond → fetch → judge → store vote) runs with the operator key.
+ * H2b (commit → reveal → finalize → claim) goes through the OpenZeppelin
+ * Channels relayer so the operator key never signs the privacy-sensitive
+ * calls. A testnet-only friendbot-funded throwaway fee-payer is the fallback.
+ *
+ * On a hash mismatch between the decrypted payload, the envelope and on-chain
+ * get_case, the vote is 0 with evidence "hash mismatch" (IF-4) and the judge
+ * model is not called.
  */
+import { createHash } from 'node:crypto';
+import { createReadStream } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Keypair, rpc } from '@stellar/stellar-sdk';
 import { loadConfig, type Config } from './config.js';
 import { Keystore, redact, keystoreSecrets } from './keystore.js';
@@ -19,6 +28,9 @@ import { judge } from '../judge/judge.js';
 import type { Deliverable } from '../judge/judge.js';
 import { createAdapterFromEnv } from '../adapters/codebuddy.js';
 import type { ModelAdapter } from '../adapters/types.js';
+import { createSubmit, type SubmitFn } from './relayer.js';
+import { createWorkerProver, type Prover } from './prover.js';
+import { processPhases } from './phase.js';
 
 export interface NodeRuntime {
   config: Config;
@@ -32,6 +44,14 @@ export interface NodeRuntime {
   >;
   model: ModelAdapter;
   secrets: string[];
+  /** EvaluatorRegistry contract id (needed for commit-phase member lookup). */
+  registryId: string;
+  /** Privacy-preserving submitter for post-bond phases. */
+  submit: SubmitFn;
+  /** Plain-Node snarkjs prover (never runs under tsx). */
+  prover: Prover;
+  /** Max ledgers to jitter commit/reveal/claim. */
+  phaseJitterMaxLedgers: number;
   /** Injectable clock for tests. */
   now?: () => number;
   /** Injectable GET for tests. */
@@ -39,8 +59,47 @@ export interface NodeRuntime {
   log?: (msg: string) => void;
 }
 
+const here = path.dirname(fileURLToPath(import.meta.url));
+const repoRoot = path.resolve(here, '..', '..', '..');
+const KEYS_DIR = path.join(repoRoot, 'circuits', 'keys');
+const SHA256SUMS_PATH = path.join(KEYS_DIR, 'SHA256SUMS');
+
+async function sha256File(filePath: string): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const hash = createHash('sha256');
+    const stream = createReadStream(filePath);
+    stream.on('error', reject);
+    stream.on('data', (chunk: Buffer) => hash.update(chunk));
+    stream.on('end', () => resolve(hash.digest('hex')));
+  });
+}
+
+/** Verify circuits/keys/SHA256SUMS; refuse to run on mismatch or missing file. */
+export async function verifyKeys(): Promise<void> {
+  const sumsText = await readFile(SHA256SUMS_PATH, 'utf8');
+  const expected = new Map<string, string>();
+  for (const line of sumsText.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const [hash, filePart] = trimmed.split(/\s+/);
+    if (hash && filePart) expected.set(path.basename(filePart), hash);
+  }
+  const required = ['ballot.wasm', 'ballot.zkey', 'claim.wasm', 'claim.zkey'];
+  for (const name of required) {
+    const want = expected.get(name);
+    if (!want) throw new Error(`SHA256SUMS missing entry for ${name}`);
+    const got = await sha256File(path.join(KEYS_DIR, name));
+    if (got !== want) {
+      throw new Error(
+        `SHA256 mismatch for circuits/keys/${name}: expected ${want}, got ${got}`,
+      );
+    }
+  }
+}
+
 /** Build the real runtime from the environment. */
 export async function buildRuntime(config = loadConfig()): Promise<NodeRuntime> {
+  await verifyKeys();
   const keystore = await Keystore.loadOrCreate(config.NODE_KEYSTORE);
   const keypair = Keypair.fromSecret(config.NODE_SECRET);
   const allowHttp = config.STELLAR_RPC_URL.startsWith('http:');
@@ -51,6 +110,10 @@ export async function buildRuntime(config = loadConfig()): Promise<NodeRuntime> 
       'no model adapter: EVALNET_MODEL_BACKEND=api requires keyed API adapters; use the codebuddy backend',
     );
   }
+  const secrets = [config.NODE_SECRET, ...keystoreSecrets(keystore.snapshot())];
+  const submit = createSubmit(config, server, config.STELLAR_NETWORK_PASSPHRASE, secrets, (msg) =>
+    console.log(msg),
+  );
   return {
     config,
     keystore,
@@ -59,7 +122,11 @@ export async function buildRuntime(config = loadConfig()): Promise<NodeRuntime> 
     events: server,
     server,
     model,
-    secrets: [config.NODE_SECRET, ...keystoreSecrets(keystore.snapshot())],
+    secrets,
+    registryId: config.REGISTRY_ID,
+    submit,
+    prover: createWorkerProver(),
+    phaseJitterMaxLedgers: config.PHASE_JITTER_LEDGER_MAX,
     log: (msg) => console.log(msg),
   };
 }
@@ -72,6 +139,9 @@ export function buildRuntimeTest(opts: {
   server: NodeRuntime['server'];
   events: NodeRuntime['events'];
   model: ModelAdapter;
+  submit?: SubmitFn;
+  prover?: Prover;
+  phaseJitterMaxLedgers?: number;
   fetchImpl?: GetLike;
   now?: () => number;
   log?: (msg: string) => void;
@@ -85,6 +155,14 @@ export function buildRuntimeTest(opts: {
     server: opts.server,
     model: opts.model,
     secrets: [opts.config.NODE_SECRET, ...keystoreSecrets(opts.keystore.snapshot())],
+    registryId: opts.config.REGISTRY_ID,
+    submit:
+      opts.submit ??
+      (async () => {
+        throw new Error('test submit not implemented');
+      }),
+    prover: opts.prover ?? createWorkerProver(),
+    phaseJitterMaxLedgers: opts.phaseJitterMaxLedgers ?? 0,
     fetchImpl: opts.fetchImpl,
     now: opts.now,
     log: opts.log,
@@ -227,11 +305,13 @@ export async function runCycle(rt: NodeRuntime): Promise<void> {
   for (const caseId of pendingCases(rt)) {
     await processCase(rt, caseId);
   }
+  await processPhases(rt);
 }
 
 /**
- * `pnpm -C services/evaluator node:run` — watch forever. H2b will extend
- * this loop with proving + commit/reveal/claim through the relayer.
+ * `pnpm -C services/evaluator node:run` — watch forever. Runs H2a (bond,
+ * fetch, judge) and then H2b (prove, commit, reveal, finalize, claim) through
+ * the relayer each cycle.
  */
 export async function main(): Promise<void> {
   const config = loadConfig();
@@ -239,6 +319,10 @@ export async function main(): Promise<void> {
   rt.log?.(`node ${rt.operator} watching case manager ${config.CASE_MANAGER_ID}`);
   rt.log?.(`  model ${rt.model.family}/${rt.model.id}, poll ${config.POLL_MS} ms`);
   rt.log?.(`  keystore ${config.NODE_KEYSTORE}, id_commit ${rt.keystore.idCommit}`);
+  rt.log?.(`  registry ${config.REGISTRY_ID}`);
+  rt.log?.(
+    `  relayer ${config.OZ_RELAYER_API_KEY ? 'Channels' : 'no Channels key'}; fallback ${config.THROWAWAY_FEE_PAYER_FALLBACK ? 'enabled' : 'disabled'}`,
+  );
 
   await runWatchLoop(
     {
@@ -255,6 +339,7 @@ export async function main(): Promise<void> {
         for (const caseId of pendingCases(rt)) {
           await processCase(rt, caseId);
         }
+        await processPhases(rt);
       },
     },
   );

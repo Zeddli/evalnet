@@ -31,6 +31,14 @@ export type CaseStatus =
   | 'bonded'
   /** vote (and salt/vote_commit) stored; H2b proves and submits it */
   | 'judged'
+  /** ballot commit submitted via the relayer */
+  | 'committed'
+  /** ballot reveal submitted via the relayer */
+  | 'revealed'
+  /** case finalized on-chain */
+  | 'finalized'
+  /** claim submitted (winner) or skipped (loser) */
+  | 'claimed'
   /** a replacement draw dropped this operator from the committee */
   | 'replaced_out';
 
@@ -44,6 +52,14 @@ export interface CaseRecord {
   vote?: 0 | 1;
   salt?: Hex;
   vote_commit?: Hex;
+  /** Relayer tx hashes for post-bond phases. */
+  commit_tx?: string;
+  reveal_tx?: string;
+  claim_tx?: string;
+  /** Target ledgers for commit/reveal/claim jitter; 0 = no jitter pending. */
+  commit_at_ledger?: number;
+  reveal_at_ledger?: number;
+  claim_at_ledger?: number;
 }
 
 export interface KeystoreData {
@@ -61,7 +77,16 @@ export interface KeystoreData {
 const HEX32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
 
 const caseRecordSchema = z.object({
-  status: z.enum(['selected', 'bonded', 'judged', 'replaced_out']),
+  status: z.enum([
+    'selected',
+    'bonded',
+    'judged',
+    'committed',
+    'revealed',
+    'finalized',
+    'claimed',
+    'replaced_out',
+  ]),
   members: z.array(z.string().regex(/^G[A-Z2-7]{55}$/)),
   committee_root: HEX32,
   nullifier: HEX32,
@@ -69,6 +94,12 @@ const caseRecordSchema = z.object({
   vote: z.union([z.literal(0), z.literal(1)]).optional(),
   salt: HEX32.optional(),
   vote_commit: HEX32.optional(),
+  commit_tx: z.string().optional(),
+  reveal_tx: z.string().optional(),
+  claim_tx: z.string().optional(),
+  commit_at_ledger: z.number().int().nonnegative().optional(),
+  reveal_at_ledger: z.number().int().nonnegative().optional(),
+  claim_at_ledger: z.number().int().nonnegative().optional(),
 });
 
 const keystoreSchema = z.object({
@@ -265,30 +296,59 @@ export class Keystore {
     };
     if (replaced) {
       if (!isMember) {
-        if (existing!.status === 'bonded' || existing!.status === 'judged') {
+        if (
+          existing!.status === 'bonded' ||
+          existing!.status === 'judged' ||
+          existing!.status === 'committed' ||
+          existing!.status === 'revealed' ||
+          existing!.status === 'finalized' ||
+          existing!.status === 'claimed'
+        ) {
           // Keep the on-chain-true state (bonded members are never replaced
-          // on-chain); only the member view is stale.
+          // on-chain, and phases after bonding are already on-chain); only
+          // the member view is stale.
           record.status = existing!.status;
-          record.vote = existing!.vote;
-          record.salt = existing!.salt;
-          record.vote_commit = existing!.vote_commit;
+          this.copyVoteSecrets(existing!, record);
+          this.copyPhaseSecrets(existing!, record);
         } else if (wasMember) {
           // A replacement draw dropped this operator from the committee.
           record.status = 'replaced_out';
         }
         // A case we were never a member of stays at 'selected' (recorded
         // for audit; the watcher never bonds it).
-      } else if (existing!.status === 'bonded' || existing!.status === 'judged') {
-        // Still a member after a re-draw and already bonded/judged: keep
+      } else if (
+        existing!.status === 'bonded' ||
+        existing!.status === 'judged' ||
+        existing!.status === 'committed' ||
+        existing!.status === 'revealed' ||
+        existing!.status === 'finalized' ||
+        existing!.status === 'claimed'
+      ) {
+        // Still a member after a re-draw and already past selected: keep
         // the reached state so we don't try to re-bond or re-judge.
         record.status = existing!.status;
-        record.vote = existing!.vote;
-        record.salt = existing!.salt;
-        record.vote_commit = existing!.vote_commit;
+        this.copyVoteSecrets(existing!, record);
+        this.copyPhaseSecrets(existing!, record);
       }
     }
     this.data.cases[id] = record;
     return { created: !replaced, replaced, record };
+  }
+
+  private copyVoteSecrets(from: CaseRecord, to: CaseRecord): void {
+    to.vote = from.vote;
+    to.salt = from.salt;
+    to.vote_commit = from.vote_commit;
+  }
+
+  private copyPhaseSecrets(from: CaseRecord, to: CaseRecord): void {
+    to.note_secret = from.note_secret;
+    to.commit_tx = from.commit_tx;
+    to.reveal_tx = from.reveal_tx;
+    to.claim_tx = from.claim_tx;
+    to.commit_at_ledger = from.commit_at_ledger;
+    to.reveal_at_ledger = from.reveal_at_ledger;
+    to.claim_at_ledger = from.claim_at_ledger;
   }
 
   /** Record a posted bond. Only valid from "selected". */
@@ -317,6 +377,79 @@ export class Keystore {
     rec.salt = toFieldBytes(salt);
     rec.vote_commit = toFieldBytes(voteCommit);
     rec.status = 'judged';
+    return rec;
+  }
+
+  /** Set a target ledger for commit/reveal/claim jitter. */
+  setJitter(
+    caseId: bigint | string,
+    phase: 'commit' | 'reveal' | 'claim',
+    targetLedger: number,
+  ): void {
+    const rec = this.mustGet(caseId);
+    if (phase === 'commit') rec.commit_at_ledger = targetLedger;
+    if (phase === 'reveal') rec.reveal_at_ledger = targetLedger;
+    if (phase === 'claim') rec.claim_at_ledger = targetLedger;
+  }
+
+  /** Record a submitted ballot commit. */
+  markCommitted(caseId: bigint | string, txHash?: string): CaseRecord {
+    const rec = this.mustGet(caseId);
+    if (rec.status !== 'judged') {
+      throw new KeystoreError(`case ${caseId}: cannot commit from status ${rec.status}`);
+    }
+    rec.status = 'committed';
+    rec.commit_tx = txHash;
+    rec.commit_at_ledger = undefined;
+    return rec;
+  }
+
+  /** Record a submitted ballot reveal. */
+  markRevealed(caseId: bigint | string, txHash?: string): CaseRecord {
+    const rec = this.mustGet(caseId);
+    if (rec.status !== 'committed') {
+      throw new KeystoreError(`case ${caseId}: cannot reveal from status ${rec.status}`);
+    }
+    rec.status = 'revealed';
+    rec.reveal_tx = txHash;
+    rec.reveal_at_ledger = undefined;
+    return rec;
+  }
+
+  /** Record that the case was finalized on-chain. */
+  markFinalized(caseId: bigint | string): CaseRecord {
+    const rec = this.mustGet(caseId);
+    if (rec.status !== 'revealed') {
+      throw new KeystoreError(`case ${caseId}: cannot finalize from status ${rec.status}`);
+    }
+    rec.status = 'finalized';
+    return rec;
+  }
+
+  /**
+   * Overwrite the note secret before claiming. The claim proof binds the
+   * payout to this secret; persisting it before submission is restart-safe.
+   */
+  setClaimSecret(caseId: bigint | string, noteSecretHex: Hex): CaseRecord {
+    const rec = this.mustGet(caseId);
+    if (rec.status !== 'finalized') {
+      throw new KeystoreError(
+        `case ${caseId}: cannot set claim secret from status ${rec.status}`,
+      );
+    }
+    rec.note_secret = noteSecretHex;
+    return rec;
+  }
+
+  /** Record a submitted claim (or that a loser explicitly stopped). */
+  markClaimed(caseId: bigint | string, txHash?: string): CaseRecord {
+    const rec = this.mustGet(caseId);
+    if (rec.status !== 'finalized') {
+      throw new KeystoreError(`case ${caseId}: cannot claim from status ${rec.status}`);
+    }
+    rec.status = 'claimed';
+    rec.claim_tx = txHash;
+    rec.claim_at_ledger = undefined;
     return rec;
   }
 

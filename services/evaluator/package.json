@@ -25,6 +25,7 @@
     "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.12",
     "eslint": "^10.17.0",
+    "snarkjs": "^0.8.1",
     "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.76.0",

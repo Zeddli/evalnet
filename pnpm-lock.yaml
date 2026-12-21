@@ -124,6 +124,9 @@ importers:
       eslint:
         specifier: ^10.17.0
         version: 10.17.0
+      snarkjs:
+        specifier: ^0.8.1
+        version: 0.8.1
       tsx:
         specifier: ^4.23.16
         version: 4.23.16

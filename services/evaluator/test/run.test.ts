@@ -8,15 +8,45 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Account, Keypair, nativeToScVal } from '@stellar/stellar-sdk';
 import { describe, expect, it } from 'vitest';
-import { buildRuntimeTest, pendingCases, processCase, type NodeRuntime } from '../src/node/run.js';
+import {
+  buildRuntimeTest,
+  pendingCases,
+  processCase,
+  runCycle,
+  type NodeRuntime,
+} from '../src/node/run.js';
 import { Keystore } from '../src/node/keystore.js';
 import { sealEnvelope } from '../src/envelope.js';
 import { testBrief } from './envelope.test.js';
 import type { ModelAdapter } from '../src/adapters/types.js';
+import { createWitnessFakeProver } from '../src/node/prover.js';
+import type { SubmitFn } from '../src/node/relayer.js';
+import { buildMerkleTree, toFieldBytes } from '@evalnet/zk';
 
 const CONTRACT = 'CBSQFD7IJH34F3YMHAXDUILYNGCGGPB6VHU4T2IWJ7F3BZU5NQQHSOMY';
 const kp = Keypair.random();
 const OPERATOR = kp.publicKey();
+
+function baseConfig() {
+  return {
+    STELLAR_RPC_URL: 'http://rpc.test',
+    STELLAR_NETWORK_PASSPHRASE: 'Test SDF Network ; September 2015',
+    CASE_MANAGER_ID: CONTRACT,
+    REGISTRY_ID: CONTRACT,
+    GATEWAY_URL: 'http://gateway.test',
+    IPFS_GATEWAY_URL: 'http://ipfs.test',
+    NODE_KEYSTORE: '/unused/path/ks.json',
+    NODE_SECRET: kp.secret(),
+    EVALNET_MODEL: 'test-model',
+    POLL_MS: 1000,
+    NODE_ENDPOINT: '',
+    OZ_RELAYER_BASE_URL: 'https://channels.openzeppelin.com/testnet',
+    OZ_RELAYER_TIMEOUT_MS: 30000,
+    FRIENDBOT_URL: 'https://friendbot.stellar.org',
+    THROWAWAY_FEE_PAYER_FALLBACK: false,
+    PHASE_JITTER_LEDGER_MAX: 0,
+  };
+}
 
 const CONTENT = {
   brief: testBrief,
@@ -82,6 +112,7 @@ async function runtimeFor(opts: {
       STELLAR_RPC_URL: 'http://rpc.test',
       STELLAR_NETWORK_PASSPHRASE: 'Test SDF Network ; September 2015',
       CASE_MANAGER_ID: CONTRACT,
+      REGISTRY_ID: CONTRACT,
       GATEWAY_URL: 'http://gateway.test',
       IPFS_GATEWAY_URL: 'http://ipfs.test',
       NODE_KEYSTORE: '/unused/path/ks.json',
@@ -89,6 +120,11 @@ async function runtimeFor(opts: {
       EVALNET_MODEL: 'test-model',
       POLL_MS: 1000,
       NODE_ENDPOINT: '',
+      OZ_RELAYER_BASE_URL: 'https://channels.openzeppelin.com/testnet',
+      OZ_RELAYER_TIMEOUT_MS: 30000,
+      FRIENDBOT_URL: 'https://friendbot.stellar.org',
+      THROWAWAY_FEE_PAYER_FALLBACK: false,
+      PHASE_JITTER_LEDGER_MAX: 0,
     },
     keystore: opts.keystore,
     keypair: kp,
@@ -180,5 +216,86 @@ describe('processCase', () => {
     });
     const res = await processCase(rt, 1n);
     expect(res).toEqual({ outcome: 'judged', vote: 1, via: 'judge' });
+  });
+});
+
+describe('runCycle', () => {
+  it('runs H2a then drives the phase driver for judged cases', async () => {
+    const ks = await tmpKeystore();
+    await ks.upsertSelected(1n, [OPERATOR], ks.idCommit, OPERATOR);
+    ks.markBonded(1n);
+    await ks.setVote(1n, 1);
+    await ks.save();
+
+    const tree = await buildMerkleTree([BigInt(ks.idCommit)]);
+    const rootHex = toFieldBytes(tree.root);
+
+    const submitted: Array<{ fn: string }> = [];
+    const submit: SubmitFn = async (_contractId, fn) => {
+      submitted.push({ fn });
+      return { txHash: 'fake-hash' };
+    };
+
+    const server = {
+      ...fakeServer(),
+      async simulateTransaction(request: {
+        operations: Array<{ func: { invokeContract: { functionName: { toString: () => string } } } }>;
+      }) {
+        const fn =
+          request.operations[0]?.func?.invokeContract?.functionName?.toString() ?? '';
+        if (fn === 'get_case') {
+          return {
+            result: {
+              retval: nativeToScVal({
+                case_id: 1n,
+                phase: 3,
+                members: [OPERATOR],
+                committee_root: Buffer.from(rootHex.slice(2), 'hex'),
+                deadlines: { seed: 10, bond: 20, commit: 100, reveal: 200, claim: 300 },
+                bond: 1000000n,
+                fee: 3000000n,
+                outcome: 0,
+                per_winner_payout: 0n,
+              }),
+            },
+          };
+        }
+        if (fn === 'get_evaluator') {
+          return {
+            result: {
+              retval: nativeToScVal({
+                id_commit: Buffer.from(ks.idCommit.slice(2), 'hex'),
+              }),
+            },
+          };
+        }
+        return { result: { retval: nativeToScVal(null) } };
+      },
+    };
+
+    const rt = buildRuntimeTest({
+      config: baseConfig(),
+      keystore: ks,
+      keypair: kp,
+      server: server as never,
+      events: {
+        async getEvents() {
+          return { events: [], latestLedger: 1, oldestLedger: 1, cursor: '' };
+        },
+        async getLatestLedger() {
+          return { sequence: 50 };
+        },
+      } as never,
+      model: scriptedAdapter(),
+      submit,
+      prover: createWitnessFakeProver({
+        a: '0x' + 'aa'.repeat(64),
+        b: '0x' + 'bb'.repeat(128),
+        c: '0x' + 'cc'.repeat(64),
+      }),
+    });
+
+    await runCycle(rt);
+    expect(submitted.some((s) => s.fn === 'commit_ballot')).toBe(true);
   });
 });
