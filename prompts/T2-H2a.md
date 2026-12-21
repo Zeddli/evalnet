@@ -1,0 +1,25 @@
+# T2-H2a (Lane B): EvaluatorRegistry + CaseManager part 1 (open → seeds → draw → bonds). Estimate 3h.
+Spec: docs/interfaces.md IF-2 (functions, events, errors, deadlines), IF-3 "Sortition" (deterministic draw — implement EXACTLY), §0 codes. Reuse contracts/case_core (phases, deadlines, select_with_cap, tier n/f) and contracts/shared (types, Error). Poseidon via the soroban-poseidon crate already used by contracts/groth16-verifier (same version). soroban-sdk =30.0.0.
+
+Build two Soroban contracts (add to workspace):
+A. contracts/registry — `__constructor(admin, stake_token, min_stake, exit_delay_ledgers)`; register (operator.require_auth, transfers stake in, id_commit must be canonical < r and unique, family Symbol), top_up, request_exit, withdraw_stake (after delay; reject if the operator is a member of any non-finalized case — keep a per-operator open-case counter that CaseManager increments/decrements via an admin-only `set_busy(operator, delta)` callable only by the configured case_manager address; set it with an admin `set_case_manager`), get_evaluator, eligible() (registration order, status active, stake ≥ min_stake). Store each evaluator's registration index.
+B. contracts/case-manager — `__constructor(admin, registry, verifier, fee_token, gateway, escrow, treasury, bond_amount)`.
+   - open_case(caller, job_ref, spec_hash, deliverable_hash, tier, fee, buyer_seed_commit, gateway_seed_commit) -> u64: caller ∈ {gateway, escrow}, require_auth; fee transferred caller -> contract; spec/deliverable hashes stored; deadlines from case_core per tier; emit ("case","opened").
+   - reveal_seed(case_id, party, salt): sha256(salt) == commit else BadSeedReveal; when both in: seed = Poseidon(fr(buyer_salt), fr(gateway_salt), fr(prng)) with fr = top 3 bits cleared; then draw per IF-3 Sortition and select_with_cap; store members, the remaining draw cursor `i`, committee_root (depth-4 Poseidon Merkle over id_commits, empty = 0); registry.set_busy(+1) per member; emit ("case","selected").
+   - Seed deadline passed with a salt missing: `cancel_if_seed_expired` (anyone) -> Cancelled, fee refunded to caller, emit ("case","cancelled", reason).
+   - post_bond(case_id, operator): operator.require_auth, must be a member, transfers bond_amount; emit ("case","bonded"). After the bond deadline, `close_bonding(case_id)` (anyone): unbonded members are replaced by continuing the draw (next i, cap still enforced, skipping current/former members) — replacements get a fresh bond window of the same length; if no replacement possible, proceed with bonded members only (case_core handles reduced n → INCONCLUSIVE risk). Recompute committee_root and emit ("case","selected") again whenever members change. committee_root is FINAL when the case enters Committing.
+   - get_case -> CaseView. Leave commit/reveal/finalize/claim for H2b (do not stub them; just don't add them).
+   - Never use env.prng() alone; all money moves via the token client; checked arithmetic; every IF-2 error code exactly.
+Tests (soroban testutils, real SAC tokens via register_stellar_asset_contract_v2): full path for tier low with 6 registered evaluators across 3 families (cap holds), seed mismatch, seed expiry refund, bond refusal → replacement → new root, a non-member cannot bond, withdraw blocked while busy, determinism: a pure-Rust re-implementation of the draw in the test (from the IF-3 text) matches the contract's members.
+Run cargo test --workspace and cargo clippy --workspace --all-targets -- -D warnings. Commit (exclude prompts/). No testnet deploy yet (H2b deploys the full set).
+## Common rules (all lanes)
+- You are the implementer; a senior reviewer audits every line. Spec: docs/interfaces.md (frozen; do NOT edit docs/). Design: docs/architecture.md, docs/build-plan.md.
+- Pinned: soroban-sdk =30.0.0, Stellar CLI 30.0.1 (installed at /usr/local/bin/stellar), Node >=22.12, pnpm 10, circom 2.2.3, snarkjs 0.8.1.
+- Real, used code only. No stubs or fake passes. If something can't be done, stop and report precisely why.
+- If a command fails twice the same way, change approach (read source/types/docs) instead of retrying.
+- Clone any reference repo into /tmp/evalnet-refs/ (outside the repo). Never vendor large third-party trees; copy only the small files you need with their license header and a source URL comment.
+- No secrets in git. Testnet identities: `stellar keys generate <name> --network testnet --fund` (stored outside the repo).
+- Stay inside your lane's paths. If you must touch a shared file (root Cargo.toml members, pnpm-workspace), change only your line.
+- Commit on the current branch with clear messages when checks pass (do not push, do not merge). End with: files + line counts, exact check outputs, open risks.
+- Your shell working directory does NOT persist between tool calls. Start EVERY command with an absolute `cd /path/to/dir &&`.
+- Never call ./node_modules/.bin/* directly. From the repo root use `pnpm -C <pkg-dir> exec tsc --noEmit`, `pnpm -C <pkg-dir> test`, `pnpm -r typecheck`, `cargo test -p <crate>` — these work regardless of cwd.
