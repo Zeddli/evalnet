@@ -824,6 +824,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "evalnet-case-manager"
+version = "0.1.0"
+dependencies = [
+ "evalnet-case-core",
+ "evalnet-registry",
+ "evalnet-shared",
+ "groth16-verifier",
+ "soroban-poseidon",
+ "soroban-sdk",
+]
+
+[[package]]
+name = "evalnet-registry"
+version = "0.1.0"
+dependencies = [
+ "evalnet-shared",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "evalnet-shared"
 version = "0.1.0"
 dependencies = [

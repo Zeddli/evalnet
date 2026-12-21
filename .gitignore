@@ -6,3 +6,4 @@ circuits/build/
 *.ptau
 dist/
 .codebuddy/
+**/test_snapshots/

@@ -130,7 +130,7 @@ impl Groth16Verifier {
     /// elements, exported for the cross-implementation match test (IF-3).
     pub fn poseidon_hash(e: Env, inputs: Vec<BytesN<32>>) -> Result<BytesN<32>, Error> {
         let n = inputs.len();
-        if n < 1 || n > 5 {
+        if !(1..=5).contains(&n) {
             return Err(Error::InvalidProof);
         }
         let mut state = Vec::<U256>::new(&e);

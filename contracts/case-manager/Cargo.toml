@@ -1,0 +1,22 @@
+[package]
+name = "evalnet-case-manager"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+soroban-sdk = { workspace = true }
+evalnet-shared = { path = "../shared" }
+evalnet-case-core = { path = "../case_core" }
+evalnet-registry = { path = "../registry" }
+soroban-poseidon = "30.0.0"
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+groth16-verifier = { path = "../groth16-verifier" }
+
+[features]
+testutils = ["soroban-sdk/testutils"]
