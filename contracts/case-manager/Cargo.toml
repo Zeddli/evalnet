@@ -8,14 +8,21 @@ publish = false
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-soroban-sdk = { workspace = true }
+# "alloc" registers the SDK's bump-pointer global allocator under wasm —
+# required because the sortition/vote helpers use Rust-side alloc::vec::Vec.
+# NOTE: the registry and verifier contracts are NOT regular dependencies —
+# linking their #[contract] crates would export their #[no_mangle] symbols
+# from this wasm (constructor collision). Cross-contract calls use clients
+# generated from local trait declarations (see lib.rs).
+soroban-sdk = { workspace = true, features = ["alloc"] }
 evalnet-shared = { path = "../shared" }
 evalnet-case-core = { path = "../case_core" }
-evalnet-registry = { path = "../registry" }
 soroban-poseidon = "30.0.0"
 
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
+serde_json = "1"
+evalnet-registry = { path = "../registry" }
 groth16-verifier = { path = "../groth16-verifier" }
 
 [features]

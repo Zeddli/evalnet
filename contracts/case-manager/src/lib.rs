@@ -1,8 +1,9 @@
 #![no_std]
-//! CaseManager contract (IF-2, docs/interfaces.md) — H2a scope:
+//! CaseManager contract (IF-2, docs/interfaces.md) — full flow:
 //! open_case → seed commit/reveal → deterministic sortition (IF-3) →
-//! bonds with refuser replacement. Ballot commit/reveal, finalize and
-//! claim are H2b and are deliberately absent here.
+//! bonds with refuser replacement → ZK ballots (commit/reveal, the
+//! Groth16 proof IS the auth: ballots are submitted via relayers) →
+//! finalize (case_core::settle) → private-payout claims → sweep.
 //!
 //! Determinism (IF-3 "Sortition"): the candidate pool is snapshotted from
 //! the registry at the first draw (registry order, active, stake ≥
@@ -19,8 +20,22 @@
 //! fr(gateway_salt), fr(prng_u256))` with `fr(x)` = 32 bytes with the top
 //! 3 bits cleared (always < r).
 //!
+//! Ballots (IF-2 / IF-3): the ballot circuit proves knowledge of `sk` for
+//! `id_commit = Poseidon(sk)` inside `committee_root`, and
+//! `nullifier = Poseidon(sk, case_id)`, `vote_commit =
+//! Poseidon(vote, salt, nullifier)`. Nullifiers are one-shot per case
+//! (persistent key), so the proof is the auth and no `require_auth` is
+//! needed. Reveals check `Poseidon(vote, salt, nullifier)` against the
+//! stored commit. Finalize tallies votes in **nullifier commit order**
+//! with `None` padding (privacy: slots never map to members) and settles
+//! via `case_core::settle` (fee_evaluators = full fee; protocol cut 0 for
+//! the MVP). Winner payouts stay IN the contract as recorded
+//! `PayoutNote`s — T3 adds the private withdrawal path against those
+//! notes; there is no direct winner transfer here.
+//!
 //! Extra read-only views beyond IF-2: `get_seed` (recomputation/testing
-//! support for the frozen sortition) and `get_next_case_id`.
+//! support for the frozen sortition), `get_next_case_id`,
+//! `get_winners` and `get_payout_notes` (T3 withdrawal path input).
 //!
 //! # Known limits (H2a)
 //!
@@ -48,21 +63,54 @@ extern crate alloc;
 
 use alloc::vec::Vec as RVec;
 
-use evalnet_case_core::{select_with_cap, CoreError, DeadlineConfig, Phase, Tier};
-use evalnet_registry::{EvaluatorRegistryClient, BUSY_DECREMENT, BUSY_INCREMENT};
+use evalnet_case_core::{select_with_cap, settle, CoreError, DeadlineConfig, Phase, Tier};
 use evalnet_shared::{
-    CaseView, Deadlines, Error, JobRef, PARTY_BUYER, PARTY_GATEWAY,
+    CaseView, Deadlines, Error, EvaluatorView, Groth16Proof, JobRef, PARTY_BUYER, PARTY_GATEWAY,
 };
 use soroban_poseidon::poseidon_hash;
 use soroban_sdk::{
-    contract, contractevent, contractimpl, contracttype, crypto::bn254::Bn254Fr, vec, Address,
-    Bytes, BytesN, Env, IntoVal, Symbol, TryFromVal, U256, Val, Vec,
+    contract, contractclient, contractevent, contractimpl, contracttype, crypto::bn254::Bn254Fr,
+    vec, Address, Bytes, BytesN, Env, IntoVal, Symbol, TryFromVal, Val, Vec, U256,
 };
 
 /// TTL policy (5 s ledgers): extend to ~30 days whenever the remaining
 /// TTL falls below ~7 days. Threshold must be <= extend-to (host rule).
 const TTL_THRESHOLD_LEDGERS: u32 = 120_960;
 const TTL_EXTEND_TO_LEDGERS: u32 = 518_400;
+
+/// Busy-counter deltas passed to the registry (same values as the
+/// registry crate's constants; duplicated here because the contract does
+/// not link the callee contract crates — see the client traits below).
+pub const BUSY_INCREMENT: i32 = 1;
+pub const BUSY_DECREMENT: i32 = -1;
+
+// ---------------------------------------------------------------------------
+// Cross-contract clients (IF-2)
+// ---------------------------------------------------------------------------
+//
+// Generated from these local trait declarations instead of from the callee
+// contract crates: the registry and verifier are `#[contract]` crates whose
+// `#[contractimpl]` exports are `#[no_mangle]` — linking them into the
+// case-manager cdylib would export their code (and collide on
+// `__constructor`) in the case-manager wasm. The signatures match the IF-2
+// exports exactly; tests register the real callee contracts and the
+// generated clients invoke them cross-contract by name.
+#[contractclient(name = "EvaluatorRegistryClient")]
+pub trait RegistryClientInterface {
+    fn eligible(env: Env) -> Vec<Address>;
+    fn get_evaluator(env: Env, operator: Address) -> EvaluatorView;
+    fn set_busy(env: Env, operator: Address, delta: i32) -> Result<(), Error>;
+}
+
+#[contractclient(name = "Groth16VerifierClient")]
+pub trait VerifierClientInterface {
+    fn verify(
+        env: Env,
+        circuit: u32,
+        proof: Groth16Proof,
+        public_inputs: Vec<BytesN<32>>,
+    ) -> Result<bool, Error>;
+}
 
 /// IF-2 events (topics → data).
 #[contractevent(topics = ["case", "opened"], data_format = "vec")]
@@ -95,6 +143,38 @@ pub struct CaseCancelled {
     pub reason: u32,
 }
 
+#[contractevent(topics = ["ballot", "committed"], data_format = "vec")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BallotCommitted {
+    pub case_id: u64,
+    pub nullifier: BytesN<32>,
+}
+
+#[contractevent(topics = ["ballot", "revealed"], data_format = "vec")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BallotRevealed {
+    pub case_id: u64,
+    pub nullifier: BytesN<32>,
+    pub vote: u32,
+}
+
+#[contractevent(topics = ["case", "verdict"], data_format = "vec")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CaseVerdict {
+    pub case_id: u64,
+    pub outcome: u32,
+    pub approve: u32,
+    pub reject: u32,
+    pub abstain: u32,
+}
+
+#[contractevent(topics = ["case", "claimed"], data_format = "vec")]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CaseClaimed {
+    pub case_id: u64,
+    pub nullifier: BytesN<32>,
+}
+
 /// `("case","cancelled")` reason: seed deadline passed with a salt
 /// withheld (IF-2 withholding rule).
 pub const REASON_SEED_EXPIRED: u32 = 1;
@@ -111,7 +191,7 @@ pub struct Candidate {
     pub id_commit: BytesN<32>,
 }
 
-/// Full on-ledger case state (IF-2 `CaseView` plus H2a machinery).
+/// Full on-ledger case state (IF-2 `CaseView` plus H2 machinery).
 #[contracttype]
 #[derive(Clone)]
 pub struct CaseData {
@@ -143,6 +223,41 @@ pub struct CaseData {
     pub cursor: u32,
     /// Depth-4 Poseidon Merkle root over the members' `id_commit`s.
     pub committee_root: BytesN<32>,
+    /// Nullifiers of committed ballots in commit (insertion) order —
+    /// the vote tally order at finalize (privacy: slots never map to
+    /// members; the per-nullifier vote lives in `DataKey::Ballot`).
+    pub commits: Vec<BytesN<32>>,
+    pub revealed_count: u32,
+    /// Revealed approve votes (vote == 1).
+    pub approve: u32,
+    /// Revealed reject votes (vote == 0).
+    pub reject: u32,
+    /// IF-2 `CaseView.outcome`: 0 until finalized.
+    pub outcome: u32,
+    /// What each winner claims (bond + fee_share); set at finalize.
+    pub per_winner_payout: i128,
+}
+
+/// One committed ballot, keyed by `(case_id, nullifier)` in persistent
+/// storage. Presence of the key = the nullifier is used for this case.
+/// `vote` is `Some` once the ballot is revealed.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct BallotRecord {
+    /// `Poseidon(vote, salt, nullifier)` committed blind.
+    pub vote_commit: BytesN<32>,
+    pub vote: Option<u32>,
+}
+
+/// A recorded winner payout note (IF-2 claim). Funds stay in the
+/// contract; T3 adds the private withdrawal path against these notes —
+/// there is NO direct transfer to the claimant here.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PayoutNote {
+    pub case_id: u64,
+    pub note_commit: BytesN<32>,
+    pub amount: i128,
 }
 
 #[contracttype]
@@ -160,6 +275,18 @@ enum DataKey {
     NextCaseId,
     // Per-item data: persistent storage.
     Case(u64),
+    /// `(case_id, nullifier)` → `BallotRecord`. Presence = nullifier used.
+    Ballot(u64, BytesN<32>),
+    /// Winning nullifiers (revealed votes matching the outcome; all
+    /// revealed on INCONCLUSIVE), in reveal order.
+    Winners(u64),
+    /// `(case_id, nullifier)` → already claimed (one claim per winner).
+    Claimed(u64, BytesN<32>),
+    /// Recorded `PayoutNote`s in claim order; funds stay in the contract
+    /// until the T3 private withdrawal path consumes them.
+    PayoutNotes(u64),
+    /// Unclaimed winner amounts already swept to the treasury.
+    Swept(u64),
 }
 
 #[contract]
@@ -253,6 +380,12 @@ impl CaseManager {
             pool: Vec::new(&e),
             cursor: 0,
             committee_root: BytesN::from_array(&e, &[0u8; 32]),
+            commits: Vec::new(&e),
+            revealed_count: 0,
+            approve: 0,
+            reject: 0,
+            outcome: 0,
+            per_winner_payout: 0,
         };
         data_set(&e, &DataKey::Case(case_id), &case);
         extend_data_ttl(&e, &DataKey::Case(case_id));
@@ -483,15 +616,23 @@ impl CaseManager {
                 // deadline shifts with it (each is relative to the end of
                 // the previous phase).
                 let cfg = DeadlineConfig::for_tier(tier);
-                let bond = now
-                    .checked_add(cfg.bond)
-                    .expect("bond deadline overflow");
-                let commit = bond.checked_add(cfg.commit).expect("commit deadline overflow");
+                let bond = now.checked_add(cfg.bond).expect("bond deadline overflow");
+                let commit = bond
+                    .checked_add(cfg.commit)
+                    .expect("commit deadline overflow");
                 let reveal = commit
                     .checked_add(cfg.reveal)
                     .expect("reveal deadline overflow");
-                let claim = reveal.checked_add(cfg.claim).expect("claim deadline overflow");
-                case.deadlines = Deadlines { seed: case.deadlines.seed, bond, commit, reveal, claim };
+                let claim = reveal
+                    .checked_add(cfg.claim)
+                    .expect("claim deadline overflow");
+                case.deadlines = Deadlines {
+                    seed: case.deadlines.seed,
+                    bond,
+                    commit,
+                    reveal,
+                    claim,
+                };
             }
             Err(err) => {
                 // Draw exhausted without a full committee: proceed with the
@@ -532,6 +673,356 @@ impl CaseManager {
         Ok(())
     }
 
+    /// IF-2 `commit_ballot`. NO auth — the Groth16 ballot proof is the
+    /// auth (ballots are submitted via relayers). Phase must be
+    /// Committing and the commit deadline must not have passed. All
+    /// proof public inputs must be canonical (< r). The nullifier must
+    /// be unused for this case. Verifies the ballot circuit (1) over
+    /// `[fr(case_id), committee_root, nullifier, vote_commit]`.
+    ///
+    /// Ballot count is inherently ≤ n: the circuit binds
+    /// `nullifier = Poseidon(sk, case_id)`, so each committee member can
+    /// produce exactly one nullifier per case, and the persistent
+    /// nullifier key rejects duplicates; the explicit count guard below
+    /// documents/enforces the bound anyway.
+    pub fn commit_ballot(
+        e: Env,
+        case_id: u64,
+        nullifier: BytesN<32>,
+        vote_commit: BytesN<32>,
+        proof: Groth16Proof,
+    ) -> Result<(), Error> {
+        extend_instance_ttl(&e);
+        let mut case = get_case(&e, case_id)?;
+        extend_data_ttl(&e, &DataKey::Case(case_id));
+        if case.phase != Phase::Committing.code() {
+            return Err(Error::WrongPhase);
+        }
+        if e.ledger().sequence() > case.deadlines.commit {
+            return Err(Error::DeadlinePassed);
+        }
+        if !is_canonical(&nullifier) || !is_canonical(&vote_commit) {
+            return Err(Error::NonCanonicalField);
+        }
+        let ballot_key = DataKey::Ballot(case_id, nullifier.clone());
+        if data_get::<BallotRecord>(&e, &ballot_key).is_some() {
+            return Err(Error::NullifierUsed);
+        }
+        if case.commits.len() >= case.committee.len() {
+            return Err(Error::NullifierUsed);
+        }
+
+        verify_proof(
+            &e,
+            CIRCUIT_BALLOT,
+            &proof,
+            &[
+                fr_u64(&e, case_id),
+                case.committee_root.clone(),
+                nullifier.clone(),
+                vote_commit.clone(),
+            ],
+        )?;
+
+        case.commits.push_back(nullifier.clone());
+        data_set(
+            &e,
+            &ballot_key,
+            &BallotRecord {
+                vote_commit,
+                vote: None,
+            },
+        );
+        extend_data_ttl(&e, &ballot_key);
+        // Every bonded member committed → the reveal window opens now.
+        if case.commits.len() == case.committee.len() {
+            case.phase = Phase::Revealing.code();
+        }
+        data_set(&e, &DataKey::Case(case_id), &case);
+        extend_data_ttl(&e, &DataKey::Case(case_id));
+        BallotCommitted { case_id, nullifier }.publish(&e);
+        Ok(())
+    }
+
+    /// IF-2 `reveal_ballot`. NO auth — possession of `(vote, salt)`
+    /// matching the stored `vote_commit` is the auth. The reveal window
+    /// opens when every bonded member committed (set by `commit_ballot`)
+    /// or at the commit deadline at the latest (synced here).
+    pub fn reveal_ballot(
+        e: Env,
+        case_id: u64,
+        nullifier: BytesN<32>,
+        vote: u32,
+        salt: BytesN<32>,
+    ) -> Result<(), Error> {
+        extend_instance_ttl(&e);
+        let mut case = get_case(&e, case_id)?;
+        extend_data_ttl(&e, &DataKey::Case(case_id));
+        let now = e.ledger().sequence();
+        // Commit deadline passed → the reveal window opens even if some
+        // members never committed (their bonds forfeit at finalize).
+        if case.phase == Phase::Committing.code() && now > case.deadlines.commit {
+            case.phase = Phase::Revealing.code();
+        }
+        if case.phase != Phase::Revealing.code() {
+            return Err(Error::WrongPhase);
+        }
+        if now > case.deadlines.reveal {
+            return Err(Error::DeadlinePassed);
+        }
+        if vote > 1 {
+            return Err(Error::InvalidVote);
+        }
+        if !is_canonical(&salt) {
+            return Err(Error::NonCanonicalField);
+        }
+        let ballot_key = DataKey::Ballot(case_id, nullifier.clone());
+        let mut record: BallotRecord =
+            data_get(&e, &ballot_key).ok_or(Error::NotCommitteeMember)?;
+        if record.vote.is_some() {
+            return Err(Error::NullifierUsed);
+        }
+        // vote_commit = Poseidon(vote, salt, nullifier) — raw field
+        // elements (vote is 0/1; salt and nullifier canonical-checked).
+        let mut vote_bytes = [0u8; 32];
+        vote_bytes[31] = vote as u8;
+        let commit = poseidon3(&e, &vote_bytes, &salt.to_array(), &nullifier.to_array());
+        if commit != record.vote_commit {
+            return Err(Error::CommitmentMismatch);
+        }
+
+        record.vote = Some(vote);
+        data_set(&e, &ballot_key, &record);
+        case.revealed_count += 1;
+        if vote == 1 {
+            case.approve += 1;
+        } else {
+            case.reject += 1;
+        }
+        data_set(&e, &DataKey::Case(case_id), &case);
+        extend_data_ttl(&e, &DataKey::Case(case_id));
+        BallotRevealed {
+            case_id,
+            nullifier,
+            vote,
+        }
+        .publish(&e);
+        Ok(())
+    }
+
+    /// IF-2 `finalize` → the outcome code. Anyone may call it once either
+    /// the reveal deadline has passed or every bonded member revealed.
+    /// Votes are tallied in nullifier commit order with `None` padding
+    /// (privacy: never per member); settlement goes through
+    /// `case_core::settle` (fee_evaluators = full fee, protocol cut 0).
+    /// The treasury share is transferred out; winner payouts stay in the
+    /// contract as claimable notes. Releases every committee member's
+    /// busy counter. On INCONCLUSIVE every revealed member wins.
+    pub fn finalize(e: Env, case_id: u64) -> Result<u32, Error> {
+        extend_instance_ttl(&e);
+        let mut case = get_case(&e, case_id)?;
+        extend_data_ttl(&e, &DataKey::Case(case_id));
+        let now = e.ledger().sequence();
+        if case.phase == Phase::Committing.code() && now > case.deadlines.commit {
+            case.phase = Phase::Revealing.code();
+        }
+        if case.phase != Phase::Committing.code() && case.phase != Phase::Revealing.code() {
+            return Err(Error::WrongPhase);
+        }
+        let all_revealed = case.revealed_count == case.committee.len();
+        if !all_revealed && now <= case.deadlines.reveal {
+            return Err(Error::DeadlineNotReached);
+        }
+
+        let tier = tier_of(case.tier)?;
+        let bond: i128 = cfg_get(&e, &DataKey::BondAmount).unwrap();
+        // Revealed votes in nullifier commit order, then None padding to
+        // one entry per BONDED member slot (slots never map to members).
+        let bonded_len = case.committee.len() as usize;
+        let mut votes: RVec<Option<u32>> = RVec::new();
+        for k in 0..case.commits.len() {
+            let nullifier = case.commits.get_unchecked(k);
+            let record: BallotRecord =
+                data_get(&e, &DataKey::Ballot(case_id, nullifier)).expect("commit record missing");
+            if let Some(vote) = record.vote {
+                votes.push(Some(vote));
+            }
+        }
+        while votes.len() < bonded_len {
+            votes.push(None);
+        }
+        // case_core's frozen API requires tier.n() entries. Vacant seats
+        // (possible after bond refusals exhaust the pool) are None for the
+        // tally, but their never-collected bonds are subtracted from the
+        // treasury amount below to preserve conservation.
+        let mut core_votes = votes.clone();
+        while core_votes.len() < tier.n() as usize {
+            core_votes.push(None);
+        }
+        let mut settlement = settle(tier, bond, case.fee, &core_votes).map_err(map_core)?;
+        let vacant_bonds = ((tier.n() as usize - bonded_len) as i128)
+            .checked_mul(bond)
+            .expect("vacant bond adjustment overflow");
+        settlement.treasury = settlement
+            .treasury
+            .checked_sub(vacant_bonds)
+            .expect("vacant bond adjustment underflow");
+
+        // Treasury share out (forfeited bonds + fee remainder); winner
+        // payouts stay in the contract as notes.
+        if settlement.treasury > 0 {
+            let treasury: Address = cfg_get(&e, &DataKey::Treasury).unwrap();
+            fee_token(&e).transfer(
+                &e.current_contract_address(),
+                &treasury,
+                &settlement.treasury,
+            );
+        }
+
+        // Winning nullifiers: revealed members whose vote matched the
+        // outcome (every revealed member on INCONCLUSIVE), in reveal
+        // order. `settlement.winners` indexes the revealed-votes vector.
+        let mut revealed_nullifiers: RVec<BytesN<32>> = RVec::new();
+        for k in 0..case.commits.len() {
+            let nullifier = case.commits.get_unchecked(k);
+            let record: BallotRecord = data_get(&e, &DataKey::Ballot(case_id, nullifier.clone()))
+                .expect("commit record missing");
+            if record.vote.is_some() {
+                revealed_nullifiers.push(nullifier.clone());
+            }
+        }
+        let mut winners = Vec::<BytesN<32>>::new(&e);
+        for idx in settlement.winners.iter().copied() {
+            winners.push_back(revealed_nullifiers[idx].clone());
+        }
+        data_set(&e, &DataKey::Winners(case_id), &winners);
+        extend_data_ttl(&e, &DataKey::Winners(case_id));
+
+        case.per_winner_payout = settlement.per_winner_payout;
+        case.outcome = settlement.outcome.code();
+        case.phase = Phase::Finalized.code();
+        data_set(&e, &DataKey::Case(case_id), &case);
+        extend_data_ttl(&e, &DataKey::Case(case_id));
+
+        // The case is done for every member: release the busy counters.
+        let registry = registry_client(&e);
+        for cand in case.committee.iter() {
+            registry.set_busy(&cand.addr, &BUSY_DECREMENT);
+        }
+
+        let abstain = case
+            .committee
+            .len()
+            .saturating_sub(case.approve)
+            .saturating_sub(case.reject);
+        CaseVerdict {
+            case_id,
+            outcome: case.outcome,
+            approve: case.approve,
+            reject: case.reject,
+            abstain,
+        }
+        .publish(&e);
+        Ok(case.outcome)
+    }
+
+    /// IF-2 `claim`. NO auth — the claim circuit proof over
+    /// `[fr(case_id), nullifier, note_commit, fr(per_winner_payout)]` is
+    /// the auth (a relayer cannot redirect the note). Records a
+    /// `PayoutNote`; funds STAY in the contract (T3 adds the private
+    /// withdrawal path — there is no direct transfer here).
+    pub fn claim(
+        e: Env,
+        case_id: u64,
+        nullifier: BytesN<32>,
+        note_commit: BytesN<32>,
+        proof: Groth16Proof,
+    ) -> Result<(), Error> {
+        extend_instance_ttl(&e);
+        let case = get_case(&e, case_id)?;
+        extend_data_ttl(&e, &DataKey::Case(case_id));
+        if case.phase != Phase::Finalized.code() {
+            return Err(Error::WrongPhase);
+        }
+        if e.ledger().sequence() > case.deadlines.claim {
+            return Err(Error::DeadlinePassed);
+        }
+        if !is_canonical(&note_commit) {
+            return Err(Error::NonCanonicalField);
+        }
+        let winners = data_get::<Vec<BytesN<32>>>(&e, &DataKey::Winners(case_id))
+            .unwrap_or_else(|| Vec::new(&e));
+        if !winners.contains(&nullifier) {
+            return Err(Error::NotWinner);
+        }
+        let claimed_key = DataKey::Claimed(case_id, nullifier.clone());
+        if data_get::<bool>(&e, &claimed_key).unwrap_or(false) {
+            return Err(Error::AlreadyClaimed);
+        }
+
+        verify_proof(
+            &e,
+            CIRCUIT_CLAIM,
+            &proof,
+            &[
+                fr_u64(&e, case_id),
+                nullifier.clone(),
+                note_commit.clone(),
+                i128_be(&e, case.per_winner_payout),
+            ],
+        )?;
+
+        data_set(&e, &claimed_key, &true);
+        extend_data_ttl(&e, &claimed_key);
+        let mut notes = data_get::<Vec<PayoutNote>>(&e, &DataKey::PayoutNotes(case_id))
+            .unwrap_or_else(|| Vec::new(&e));
+        notes.push_back(PayoutNote {
+            case_id,
+            note_commit,
+            amount: case.per_winner_payout,
+        });
+        data_set(&e, &DataKey::PayoutNotes(case_id), &notes);
+        extend_data_ttl(&e, &DataKey::PayoutNotes(case_id));
+        CaseClaimed { case_id, nullifier }.publish(&e);
+        Ok(())
+    }
+
+    /// Anyone, after the claim deadline: every unclaimed winner amount
+    /// goes to the treasury. Idempotent (a second sweep moves nothing).
+    pub fn sweep_unclaimed(e: Env, case_id: u64) -> Result<(), Error> {
+        extend_instance_ttl(&e);
+        let case = get_case(&e, case_id)?;
+        extend_data_ttl(&e, &DataKey::Case(case_id));
+        if case.phase != Phase::Finalized.code() {
+            return Err(Error::WrongPhase);
+        }
+        if e.ledger().sequence() <= case.deadlines.claim {
+            return Err(Error::DeadlineNotReached);
+        }
+        let swept_key = DataKey::Swept(case_id);
+        if data_get::<bool>(&e, &swept_key).unwrap_or(false) {
+            return Ok(());
+        }
+        let winners = data_get::<Vec<BytesN<32>>>(&e, &DataKey::Winners(case_id))
+            .unwrap_or_else(|| Vec::new(&e));
+        let mut total: i128 = 0;
+        for k in 0..winners.len() {
+            let nullifier = winners.get_unchecked(k);
+            if !data_get::<bool>(&e, &DataKey::Claimed(case_id, nullifier)).unwrap_or(false) {
+                total = total
+                    .checked_add(case.per_winner_payout)
+                    .expect("sweep total overflow");
+            }
+        }
+        if total > 0 {
+            let treasury: Address = cfg_get(&e, &DataKey::Treasury).unwrap();
+            fee_token(&e).transfer(&e.current_contract_address(), &treasury, &total);
+        }
+        data_set(&e, &swept_key, &true);
+        extend_data_ttl(&e, &swept_key);
+        Ok(())
+    }
+
     /// IF-2 `get_case`.
     pub fn get_case(e: Env, case_id: u64) -> Result<CaseView, Error> {
         extend_instance_ttl(&e);
@@ -551,15 +1042,15 @@ impl CaseManager {
             members,
             committee_root: case.committee_root,
             deadlines: case.deadlines,
-            approve: 0,
-            reject: 0,
-            outcome: 0,
+            approve: case.approve,
+            reject: case.reject,
+            outcome: case.outcome,
             bond,
             fee: case.fee,
         })
     }
 
-    /// Non-IF-2 read-only view: the case sortition seed (zero until both
+    /// Non-IF-2 read-only view: the sortition seed (zero until both
     /// salts are revealed). Lets anyone recompute the frozen IF-3 draw.
     pub fn get_seed(e: Env, case_id: u64) -> Result<BytesN<32>, Error> {
         extend_instance_ttl(&e);
@@ -570,6 +1061,26 @@ impl CaseManager {
     pub fn get_next_case_id(e: Env) -> u64 {
         extend_instance_ttl(&e);
         cfg_get(&e, &DataKey::NextCaseId).unwrap()
+    }
+
+    /// Non-IF-2 read-only view: winning nullifiers (empty before
+    /// finalize). Input to the T3 private withdrawal path.
+    pub fn get_winners(e: Env, case_id: u64) -> Result<Vec<BytesN<32>>, Error> {
+        extend_instance_ttl(&e);
+        get_case(&e, case_id)?;
+        Ok(data_get::<Vec<BytesN<32>>>(&e, &DataKey::Winners(case_id))
+            .unwrap_or_else(|| Vec::new(&e)))
+    }
+
+    /// Non-IF-2 read-only view: recorded payout notes in claim order
+    /// (funds stay in the contract until T3 withdraws against them).
+    pub fn get_payout_notes(e: Env, case_id: u64) -> Result<Vec<PayoutNote>, Error> {
+        extend_instance_ttl(&e);
+        get_case(&e, case_id)?;
+        Ok(
+            data_get::<Vec<PayoutNote>>(&e, &DataKey::PayoutNotes(case_id))
+                .unwrap_or_else(|| Vec::new(&e)),
+        )
     }
 }
 
@@ -725,6 +1236,72 @@ fn merkle_root(e: &Env, commits: &Vec<BytesN<32>>) -> BytesN<32> {
 }
 
 // ---------------------------------------------------------------------------
+// ZK proof verification (IF-2 Groth16Verifier)
+// ---------------------------------------------------------------------------
+
+/// Circuit selectors (IF-2): 1 = ballot, 2 = claim. Defined locally so
+/// the case-manager does not depend on the verifier crate.
+const CIRCUIT_BALLOT: u32 = 1;
+const CIRCUIT_CLAIM: u32 = 2;
+
+/// 32-byte big-endian field element is canonical iff bytes < r (§0).
+fn is_canonical(bytes: &BytesN<32>) -> bool {
+    // BN254 scalar modulus r, big-endian (same frozen constant as the
+    // verifier and registry crates).
+    const BN254_R_BE: [u8; 32] = [
+        0x30, 0x64, 0x4e, 0x72, 0xe1, 0x31, 0xa0, 0x29, 0xb8, 0x50, 0x45, 0xb6, 0x81, 0x81, 0x58,
+        0x5d, 0x28, 0x33, 0xe8, 0x48, 0x79, 0xb9, 0x70, 0x91, 0x43, 0xe1, 0xf5, 0x93, 0xf0, 0x00,
+        0x00, 0x01,
+    ];
+    bytes.to_array() < BN254_R_BE
+}
+
+/// `case_id` as a field element: u64 big-endian (always < r, IF-3).
+fn fr_u64(e: &Env, v: u64) -> BytesN<32> {
+    let mut bytes = [0u8; 32];
+    bytes[24..32].copy_from_slice(&v.to_be_bytes());
+    BytesN::from_array(e, &bytes)
+}
+
+/// Non-negative i128 (amount) as a 32-byte big-endian field element.
+/// Always < r: the top 3 bits are zero for any i128.
+fn i128_be(e: &Env, v: i128) -> BytesN<32> {
+    assert!(v >= 0, "amount must be non-negative");
+    let mut bytes = [0u8; 32];
+    bytes[16..32].copy_from_slice(&v.to_be_bytes());
+    BytesN::from_array(e, &bytes)
+}
+
+/// Verify `proof` for `circuit` against the configured Groth16Verifier.
+/// `Ok(false)` (pairing failure) and verifier-level rejections map to
+/// the shared error numbering; a `false` result is `InvalidProof`.
+fn verify_proof(
+    e: &Env,
+    circuit: u32,
+    proof: &Groth16Proof,
+    public_inputs: &[BytesN<32>; 4],
+) -> Result<(), Error> {
+    let client = verifier_client(e);
+    match client.try_verify(
+        &circuit,
+        proof,
+        &vec![
+            e,
+            public_inputs[0].clone(),
+            public_inputs[1].clone(),
+            public_inputs[2].clone(),
+            public_inputs[3].clone(),
+        ],
+    ) {
+        Ok(Ok(true)) => Ok(()),
+        Ok(Ok(false)) => Err(Error::InvalidProof),
+        // try_* client shape: Err(Ok(contract_error)) | Err(Err(_unreachable)).
+        Err(Ok(err)) => Err(err),
+        Ok(Err(_)) | Err(Err(_)) => panic!("verifier invocation error"),
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Small helpers
 // ---------------------------------------------------------------------------
 
@@ -764,6 +1341,13 @@ fn registry_client(e: &Env) -> EvaluatorRegistryClient<'_> {
 fn fee_token(e: &Env) -> soroban_sdk::token::Client<'_> {
     let token: Address = cfg_get(e, &DataKey::FeeToken).unwrap();
     soroban_sdk::token::Client::new(e, &token)
+}
+
+/// Typed client for the configured Groth16Verifier (cross-contract call;
+/// same pattern as the registry client above).
+fn verifier_client(e: &Env) -> Groth16VerifierClient<'_> {
+    let verifier: Address = cfg_get(e, &DataKey::Verifier).unwrap();
+    Groth16VerifierClient::new(e, &verifier)
 }
 
 // ---------------------------------------------------------------------------

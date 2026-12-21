@@ -17,12 +17,10 @@
 use std::vec::Vec as SVec;
 
 use evalnet_case_manager::{CaseManager, CaseManagerClient, CaseOpened};
-use evalnet_registry::{
-    EvaluatorRegistry, EvaluatorRegistryClient, STATUS_ACTIVE, STATUS_EXITED,
-};
+use evalnet_registry::{EvaluatorRegistry, EvaluatorRegistryClient, STATUS_ACTIVE, STATUS_EXITED};
 use evalnet_shared::{
-    CaseView, Error, JobRef, PHASE_BONDING, PHASE_CANCELLED, PHASE_COMMITTING, PHASE_SEEDING,
-    PARTY_BUYER, PARTY_GATEWAY, TIER_LOW,
+    CaseView, Error, JobRef, PARTY_BUYER, PARTY_GATEWAY, PHASE_BONDING, PHASE_CANCELLED,
+    PHASE_COMMITTING, PHASE_SEEDING, TIER_LOW,
 };
 use groth16_verifier::{Groth16Verifier, Groth16VerifierClient, VerificationKey};
 use soroban_sdk::{
@@ -90,7 +88,12 @@ fn test_id_commit(env: &Env, i: usize) -> BytesN<32> {
 }
 
 fn sha256(env: &Env, salt: &[u8; 32]) -> BytesN<32> {
-    BytesN::from_array(env, &env.crypto().sha256(&Bytes::from_array(env, salt)).to_array())
+    BytesN::from_array(
+        env,
+        &env.crypto()
+            .sha256(&Bytes::from_array(env, salt))
+            .to_array(),
+    )
 }
 
 fn mint(env: &Env, token_id: &Address, to: &Address, amount: i128) {
@@ -107,10 +110,21 @@ impl World {
     /// large enough that bond-refuser replacements can still draw after
     /// the initial selection consumed some candidates.
     fn standard() -> World {
-        let families = ["alpha", "beta", "gamma", "delta", "epsilon", "alpha", "beta", "gamma", "delta", "epsilon"];
+        let families = [
+            "alpha", "beta", "gamma", "delta", "epsilon", "alpha", "beta", "gamma", "delta",
+            "epsilon",
+        ];
         let stakes: [i128; 10] = [
-            100_000_000, 200_000_000, 150_000_000, 120_000_000, 180_000_000, 90_000_000,
-            210_000_000, 110_000_000, 160_000_000, 130_000_000,
+            100_000_000,
+            200_000_000,
+            150_000_000,
+            120_000_000,
+            180_000_000,
+            90_000_000,
+            210_000_000,
+            110_000_000,
+            160_000_000,
+            130_000_000,
         ];
         World::with_evaluators(&families, &stakes)
     }
@@ -127,12 +141,7 @@ impl World {
 
         let registry_id = env.register(
             EvaluatorRegistry,
-            (
-                admin.clone(),
-                token_id.clone(),
-                MIN_STAKE,
-                EXIT_DELAY,
-            ),
+            (admin.clone(), token_id.clone(), MIN_STAKE, EXIT_DELAY),
         );
         let verifier_id = env.register(
             Groth16Verifier,
@@ -370,11 +379,7 @@ impl Mirror {
 
 /// Expected IF-3 committee root: depth-4 Poseidon Merkle over the members'
 /// `id_commit`s in selection order, padded to 16 leaves with 0.
-fn mirror_root(
-    verifier: &Groth16VerifierClient,
-    env: &Env,
-    members: &[MirrorEntry],
-) -> BytesN<32> {
+fn mirror_root(verifier: &Groth16VerifierClient, env: &Env, members: &[MirrorEntry]) -> BytesN<32> {
     let zero = [0u8; 32];
     let mut level: SVec<[u8; 32]> = (0..16usize)
         .map(|k| {
@@ -432,29 +437,32 @@ fn full_path_low_tier_cap_and_determinism() {
     // through the client right before the check.
     let case_id2 = w.open_case(TIER_LOW);
     assert_eq!(case_id2, case_id + 1);
-    assert!(w
-        .env
-        .events()
-        .all()
-        .events()
-        .contains(
-            &CaseOpened {
-                case_id: case_id2,
-                job_ref: JobRef {
-                    chain: 4,
-                    contract: String::from_str(&w.env, "https://gw.example"),
-                    job_id: String::from_str(&w.env, "job-1"),
-                },
-                tier: TIER_LOW,
-            }
-            .to_xdr(&w.env, &w.case_manager_id)
-        ));
+    assert!(w.env.events().all().events().contains(
+        &CaseOpened {
+            case_id: case_id2,
+            job_ref: JobRef {
+                chain: 4,
+                contract: String::from_str(&w.env, "https://gw.example"),
+                job_id: String::from_str(&w.env, "job-1"),
+            },
+            tier: TIER_LOW,
+        }
+        .to_xdr(&w.env, &w.case_manager_id)
+    ));
 
     // One salt is not enough: still Seeding.
-    w.cm().reveal_seed(&case_id, &PARTY_BUYER, &BytesN::from_array(&w.env, &BUYER_SALT));
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_BUYER,
+        &BytesN::from_array(&w.env, &BUYER_SALT),
+    );
     assert_eq!(w.get_case(case_id).phase, PHASE_SEEDING);
 
-    w.cm().reveal_seed(&case_id, &PARTY_GATEWAY, &BytesN::from_array(&w.env, &GATEWAY_SALT));
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_GATEWAY,
+        &BytesN::from_array(&w.env, &GATEWAY_SALT),
+    );
     let case = w.get_case(case_id);
     assert_eq!(case.phase, PHASE_BONDING);
     assert_eq!(case.members.len(), 4); // n(tier low)
@@ -474,7 +482,10 @@ fn full_path_low_tier_cap_and_determinism() {
     // Determinism: the pure-Rust IF-3 re-implementation picks the same
     // members (same order) and the same committee root.
     let seed = w.cm().get_seed(&case_id).to_array();
-    assert_ne!(seed, [0u8; 32], "seed must be computed once both salts are in");
+    assert_ne!(
+        seed, [0u8; 32],
+        "seed must be computed once both salts are in"
+    );
     let mut mirror = Mirror::new(&w.evaluators, seed, 4, 1);
     let expected = mirror.draw_committee(&w.verifier(), &w.env, &[]).unwrap();
     assert_eq!(
@@ -482,7 +493,10 @@ fn full_path_low_tier_cap_and_determinism() {
         members_addrs(&w.env, &expected),
         "contract members must equal the IF-3 re-implementation"
     );
-    assert_eq!(case.committee_root, mirror_root(&w.verifier(), &w.env, &expected));
+    assert_eq!(
+        case.committee_root,
+        mirror_root(&w.verifier(), &w.env, &expected)
+    );
 
     // Everyone bonds; the root must not change (it is final once the case
     // enters Committing), and the contract holds fee + 4 bonds.
@@ -511,22 +525,36 @@ fn seed_mismatch_rejected() {
 
     let wrong = [0x99u8; 32];
     assert_eq!(
-        w.cm().try_reveal_seed(&case_id, &PARTY_BUYER, &BytesN::from_array(&w.env, &wrong)),
+        w.cm()
+            .try_reveal_seed(&case_id, &PARTY_BUYER, &BytesN::from_array(&w.env, &wrong)),
         Err(Ok(Error::BadSeedReveal))
     );
     // Unknown party code.
     assert_eq!(
-        w.cm().try_reveal_seed(&case_id, &7, &BytesN::from_array(&w.env, &BUYER_SALT)),
+        w.cm()
+            .try_reveal_seed(&case_id, &7, &BytesN::from_array(&w.env, &BUYER_SALT)),
         Err(Ok(Error::NotAuthorized))
     );
 
     // Buyer reveals correctly; gateway mismatch still fails, then succeeds.
-    w.cm().reveal_seed(&case_id, &PARTY_BUYER, &BytesN::from_array(&w.env, &BUYER_SALT));
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_BUYER,
+        &BytesN::from_array(&w.env, &BUYER_SALT),
+    );
     assert_eq!(
-        w.cm().try_reveal_seed(&case_id, &PARTY_GATEWAY, &BytesN::from_array(&w.env, &wrong)),
+        w.cm().try_reveal_seed(
+            &case_id,
+            &PARTY_GATEWAY,
+            &BytesN::from_array(&w.env, &wrong)
+        ),
         Err(Ok(Error::BadSeedReveal))
     );
-    w.cm().reveal_seed(&case_id, &PARTY_GATEWAY, &BytesN::from_array(&w.env, &GATEWAY_SALT));
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_GATEWAY,
+        &BytesN::from_array(&w.env, &GATEWAY_SALT),
+    );
     assert_eq!(w.get_case(case_id).phase, PHASE_BONDING);
 }
 
@@ -539,7 +567,10 @@ fn seed_expiry_refunds_fee() {
     let case_id = w.open_case(TIER_LOW);
     // open_case mints the fee to the gateway and immediately transfers it
     // into the contract: the gateway balance is unchanged at this point.
-    assert_eq!(balance(&w.env, &w.token_id, &w.gateway), gateway_balance_before);
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.gateway),
+        gateway_balance_before
+    );
     assert_eq!(balance(&w.env, &w.token_id, &w.case_manager_id), FEE);
 
     // Exactly at the deadline the case cannot be cancelled yet.
@@ -566,7 +597,11 @@ fn seed_expiry_refunds_fee() {
         Err(Ok(Error::WrongPhase))
     );
     assert_eq!(
-        w.cm().try_reveal_seed(&case_id, &PARTY_BUYER, &BytesN::from_array(&w.env, &BUYER_SALT)),
+        w.cm().try_reveal_seed(
+            &case_id,
+            &PARTY_BUYER,
+            &BytesN::from_array(&w.env, &BUYER_SALT)
+        ),
         Err(Ok(Error::WrongPhase))
     );
 }
@@ -578,8 +613,16 @@ fn seed_expiry_refunds_fee() {
 fn bond_refusal_replacement_new_root() {
     let w = World::standard();
     let case_id = w.open_case(TIER_LOW);
-    w.cm().reveal_seed(&case_id, &PARTY_BUYER, &BytesN::from_array(&w.env, &BUYER_SALT));
-    w.cm().reveal_seed(&case_id, &PARTY_GATEWAY, &BytesN::from_array(&w.env, &GATEWAY_SALT));
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_BUYER,
+        &BytesN::from_array(&w.env, &BUYER_SALT),
+    );
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_GATEWAY,
+        &BytesN::from_array(&w.env, &GATEWAY_SALT),
+    );
     let case = w.get_case(case_id);
     let members = case.members.clone();
     let old_root = case.committee_root.clone();
@@ -626,9 +669,14 @@ fn bond_refusal_replacement_new_root() {
         .filter(|e| bonded.contains(&e.operator))
         .cloned()
         .collect();
-    let expected = mirror.draw_committee(&w.verifier(), &w.env, &bonded_entries).unwrap();
+    let expected = mirror
+        .draw_committee(&w.verifier(), &w.env, &bonded_entries)
+        .unwrap();
     assert_eq!(case.members, members_addrs(&w.env, &expected));
-    assert_eq!(case.committee_root, mirror_root(&w.verifier(), &w.env, &expected));
+    assert_eq!(
+        case.committee_root,
+        mirror_root(&w.verifier(), &w.env, &expected)
+    );
 
     // The replacement bonds within the fresh window; case proceeds.
     for m in case.members.iter() {
@@ -649,8 +697,16 @@ fn bond_refusal_replacement_new_root() {
 fn non_member_cannot_bond() {
     let w = World::standard();
     let case_id = w.open_case(TIER_LOW);
-    w.cm().reveal_seed(&case_id, &PARTY_BUYER, &BytesN::from_array(&w.env, &BUYER_SALT));
-    w.cm().reveal_seed(&case_id, &PARTY_GATEWAY, &BytesN::from_array(&w.env, &GATEWAY_SALT));
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_BUYER,
+        &BytesN::from_array(&w.env, &BUYER_SALT),
+    );
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_GATEWAY,
+        &BytesN::from_array(&w.env, &GATEWAY_SALT),
+    );
     let members = w.get_case(case_id).members;
 
     // A registered evaluator that was not drawn.
@@ -687,8 +743,16 @@ fn non_member_cannot_bond() {
 fn withdraw_blocked_while_busy_then_allowed() {
     let w = World::standard();
     let case_id = w.open_case(TIER_LOW);
-    w.cm().reveal_seed(&case_id, &PARTY_BUYER, &BytesN::from_array(&w.env, &BUYER_SALT));
-    w.cm().reveal_seed(&case_id, &PARTY_GATEWAY, &BytesN::from_array(&w.env, &GATEWAY_SALT));
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_BUYER,
+        &BytesN::from_array(&w.env, &BUYER_SALT),
+    );
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_GATEWAY,
+        &BytesN::from_array(&w.env, &GATEWAY_SALT),
+    );
     let members = w.get_case(case_id).members;
     let refuser = members.get(0).unwrap().clone();
     for i in 1..members.len() {
@@ -711,7 +775,9 @@ fn withdraw_blocked_while_busy_then_allowed() {
     // still a case member (busy = 1), so the withdrawal is blocked.
     let case = w.get_case(case_id);
     let exit_at = case.deadlines.seed - 24 + EXIT_DELAY; // open ledger + delay
-    w.env.ledger().set_sequence_number(exit_at.max(case.deadlines.bond + 1));
+    w.env
+        .ledger()
+        .set_sequence_number(exit_at.max(case.deadlines.bond + 1));
     assert_eq!(
         w.registry().try_withdraw_stake(&refuser),
         Err(Ok(Error::WrongPhase)),
@@ -791,13 +857,11 @@ fn open_case_errors() {
     // Unknown case id.
     assert_eq!(w.cm().try_get_case(&42), Err(Ok(Error::CaseNotFound)));
     assert_eq!(
-        w.cm().try_reveal_seed(&42, &PARTY_BUYER, &BytesN::from_array(&w.env, &BUYER_SALT)),
+        w.cm()
+            .try_reveal_seed(&42, &PARTY_BUYER, &BytesN::from_array(&w.env, &BUYER_SALT)),
         Err(Ok(Error::CaseNotFound))
     );
-    assert_eq!(
-        w.cm().try_close_bonding(&42),
-        Err(Ok(Error::CaseNotFound))
-    );
+    assert_eq!(w.cm().try_close_bonding(&42), Err(Ok(Error::CaseNotFound)));
     assert_eq!(w.cm().try_get_seed(&42), Err(Ok(Error::CaseNotFound)));
 }
 
@@ -823,9 +887,9 @@ fn registry_errors() {
 
     // Non-canonical id_commit (>= r): the BN254 modulus bytes themselves.
     let r_bytes = [
-        0x30u8, 0x64, 0x4e, 0x72, 0xe1, 0x31, 0xa0, 0x29, 0xb8, 0x50, 0x45, 0xb6, 0x81, 0x81,
-        0x58, 0x5d, 0x28, 0x33, 0xe8, 0x48, 0x79, 0xb9, 0x70, 0x91, 0x43, 0xe1, 0xf5, 0x93,
-        0xf0, 0x00, 0x00, 0x01,
+        0x30u8, 0x64, 0x4e, 0x72, 0xe1, 0x31, 0xa0, 0x29, 0xb8, 0x50, 0x45, 0xb6, 0x81, 0x81, 0x58,
+        0x5d, 0x28, 0x33, 0xe8, 0x48, 0x79, 0xb9, 0x70, 0x91, 0x43, 0xe1, 0xf5, 0x93, 0xf0, 0x00,
+        0x00, 0x01,
     ];
     mint(&w.env, &w.token_id, &op, MIN_STAKE);
     assert_eq!(
@@ -888,9 +952,17 @@ fn insufficient_eligible() {
     // exhausts the pool → InsufficientEligible (17).
     let w = World::with_evaluators(&["alpha", "beta"], &[100_000_000, 120_000_000]);
     let case_id = w.open_case(TIER_LOW);
-    w.cm().reveal_seed(&case_id, &PARTY_BUYER, &BytesN::from_array(&w.env, &BUYER_SALT));
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_BUYER,
+        &BytesN::from_array(&w.env, &BUYER_SALT),
+    );
     assert_eq!(
-        w.cm().try_reveal_seed(&case_id, &PARTY_GATEWAY, &BytesN::from_array(&w.env, &GATEWAY_SALT)),
+        w.cm().try_reveal_seed(
+            &case_id,
+            &PARTY_GATEWAY,
+            &BytesN::from_array(&w.env, &GATEWAY_SALT)
+        ),
         Err(Ok(Error::InsufficientEligible))
     );
 }
@@ -901,12 +973,27 @@ fn family_cap_unsatisfiable() {
     // n = 4 impossible → FamilyCapUnsatisfiable (18).
     let w = World::with_evaluators(
         &["same", "same", "same", "same", "same", "same"],
-        &[100_000_000, 120_000_000, 130_000_000, 110_000_000, 140_000_000, 90_000_000],
+        &[
+            100_000_000,
+            120_000_000,
+            130_000_000,
+            110_000_000,
+            140_000_000,
+            90_000_000,
+        ],
     );
     let case_id = w.open_case(TIER_LOW);
-    w.cm().reveal_seed(&case_id, &PARTY_BUYER, &BytesN::from_array(&w.env, &BUYER_SALT));
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_BUYER,
+        &BytesN::from_array(&w.env, &BUYER_SALT),
+    );
     assert_eq!(
-        w.cm().try_reveal_seed(&case_id, &PARTY_GATEWAY, &BytesN::from_array(&w.env, &GATEWAY_SALT)),
+        w.cm().try_reveal_seed(
+            &case_id,
+            &PARTY_GATEWAY,
+            &BytesN::from_array(&w.env, &GATEWAY_SALT)
+        ),
         Err(Ok(Error::FamilyCapUnsatisfiable))
     );
 }
@@ -915,8 +1002,16 @@ fn family_cap_unsatisfiable() {
 fn deadline_error_on_bond() {
     let w = World::standard();
     let case_id = w.open_case(TIER_LOW);
-    w.cm().reveal_seed(&case_id, &PARTY_BUYER, &BytesN::from_array(&w.env, &BUYER_SALT));
-    w.cm().reveal_seed(&case_id, &PARTY_GATEWAY, &BytesN::from_array(&w.env, &GATEWAY_SALT));
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_BUYER,
+        &BytesN::from_array(&w.env, &BUYER_SALT),
+    );
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_GATEWAY,
+        &BytesN::from_array(&w.env, &GATEWAY_SALT),
+    );
     let case = w.get_case(case_id);
     let member = case.members.get(0).unwrap().clone();
 
@@ -976,7 +1071,12 @@ fn ttl_survives_20_days_with_periodic_calls() {
     assert_eq!(case.phase, PHASE_CANCELLED, "seed deadline passed long ago");
     assert_eq!(case.fee, FEE);
     let view = w.registry().get_evaluator(&keeper);
-    let initial = w.evaluators.iter().find(|ev| ev.operator == keeper).unwrap().stake;
+    let initial = w
+        .evaluators
+        .iter()
+        .find(|ev| ev.operator == keeper)
+        .unwrap()
+        .stake;
     assert_eq!(view.stake, initial + top_ups as i128);
     assert_eq!(view.status, STATUS_ACTIVE);
     // The full sortition input is still intact too.
@@ -989,25 +1089,107 @@ fn cancellation_needs_no_members_and_refunds_escrow_caller_too() {
     // The escrow can be the opener; the refund goes back to it.
     let w = World::standard();
     mint(&w.env, &w.token_id, &w.escrow, FEE);
-    let case_id = w
-        .cm()
-        .open_case(
-            &w.escrow,
-            &JobRef {
-                chain: 4,
-                contract: String::from_str(&w.env, "https://gw.example"),
-                job_id: String::from_str(&w.env, "job-1"),
-            },
-            &BytesN::from_array(&w.env, &[0x11; 32]),
-            &BytesN::from_array(&w.env, &[0x22; 32]),
-            &TIER_LOW,
-            &FEE,
-            &sha256(&w.env, &BUYER_SALT),
-            &sha256(&w.env, &GATEWAY_SALT),
-        );
+    let case_id = w.cm().open_case(
+        &w.escrow,
+        &JobRef {
+            chain: 4,
+            contract: String::from_str(&w.env, "https://gw.example"),
+            job_id: String::from_str(&w.env, "job-1"),
+        },
+        &BytesN::from_array(&w.env, &[0x11; 32]),
+        &BytesN::from_array(&w.env, &[0x22; 32]),
+        &TIER_LOW,
+        &FEE,
+        &sha256(&w.env, &BUYER_SALT),
+        &sha256(&w.env, &GATEWAY_SALT),
+    );
     let seed_deadline = w.get_case(case_id).deadlines.seed;
     w.env.ledger().set_sequence_number(seed_deadline + 1);
     assert!(w.cm().cancel_if_seed_expired(&case_id));
     assert_eq!(balance(&w.env, &w.token_id, &w.escrow), FEE);
 }
 
+/// T2-H2b requirement: when the case enters Committing, the committee
+/// (and therefore the committee_root) MUST be the BONDED members only —
+/// unbonded ones are removed. With a pool of exactly n candidates, one
+/// refuser cannot be replaced: `close_bonding` proceeds with the bonded
+/// members only, recomputes the root over their `id_commit`s and moves
+/// the case to Committing.
+#[test]
+fn committing_committee_is_bonded_only() {
+    // Exactly 4 evaluators across 4 families: the draw takes all of them
+    // and leaves the pool empty, so a refuser cannot be replaced.
+    let w = World::with_evaluators(
+        &["alpha", "beta", "gamma", "delta"],
+        &[100_000_000, 110_000_000, 120_000_000, 130_000_000],
+    );
+    let case_id = w.open_case(TIER_LOW);
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_BUYER,
+        &BytesN::from_array(&w.env, &BUYER_SALT),
+    );
+    w.cm().reveal_seed(
+        &case_id,
+        &PARTY_GATEWAY,
+        &BytesN::from_array(&w.env, &GATEWAY_SALT),
+    );
+
+    let case = w.get_case(case_id);
+    let members = case.members.clone();
+    let initial_root = case.committee_root.clone();
+    assert_eq!(members.len(), 4);
+
+    // Mirror the initial draw for the expected committee order.
+    let seed = w.cm().get_seed(&case_id).to_array();
+    let mut mirror = Mirror::new(&w.evaluators, seed, 4, 1);
+    let expected_initial = mirror.draw_committee(&w.verifier(), &w.env, &[]).unwrap();
+    assert_eq!(members, members_addrs(&w.env, &expected_initial));
+
+    // Three bond, the refuser (members[0] per the replacement test) does
+    // not. The pool is empty, so no replacement is possible.
+    let refuser = members.get(0).unwrap().clone();
+    let mut bonded: Vec<Address> = Vec::new(&w.env);
+    for i in 1..members.len() {
+        let m = members.get(i).unwrap();
+        w.cm().post_bond(&case_id, &m);
+        bonded.push_back(m.clone());
+    }
+
+    // Past the bond deadline: close_bonding drops the refuser and enters
+    // Committing with the bonded members only.
+    let case = w.get_case(case_id);
+    w.env.ledger().set_sequence_number(case.deadlines.bond + 1);
+    w.cm().close_bonding(&case_id);
+
+    let case = w.get_case(case_id);
+    assert_eq!(case.phase, PHASE_COMMITTING);
+    assert_eq!(case.members.len(), 3, "unbonded member removed");
+    assert!(!case.members.contains(&refuser));
+    for m in bonded.iter() {
+        assert!(
+            case.members.contains(m),
+            "every member must be a bonded member"
+        );
+    }
+    for m in case.members.iter() {
+        assert!(bonded.contains(m), "every bonded member must be a member");
+    }
+    // The root is recomputed over the bonded members' id_commits (in the
+    // bonded-first order) and differs from the 4-member initial root.
+    assert_ne!(case.committee_root, initial_root);
+    let bonded_entries: SVec<MirrorEntry> = expected_initial
+        .iter()
+        .filter(|e| bonded.contains(&e.operator))
+        .cloned()
+        .collect();
+    assert_eq!(case.members, members_addrs(&w.env, &bonded_entries));
+    assert_eq!(
+        case.committee_root,
+        mirror_root(&w.verifier(), &w.env, &bonded_entries)
+    );
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.case_manager_id),
+        FEE + 3 * BOND
+    );
+}

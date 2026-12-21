@@ -831,6 +831,7 @@ dependencies = [
  "evalnet-registry",
  "evalnet-shared",
  "groth16-verifier",
+ "serde_json",
  "soroban-poseidon",
  "soroban-sdk",
 ]
@@ -858,6 +859,7 @@ dependencies = [
  "evalnet-registry",
  "evalnet-shared",
  "groth16-verifier",
+ "serde_json",
  "soroban-sdk",
 ]
 

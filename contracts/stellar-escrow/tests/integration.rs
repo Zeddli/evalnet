@@ -9,23 +9,24 @@
 //! client and provider top-level auths are mocked; everything else,
 //! including the nested SAC fee transfer from the escrow, is enforced.
 
+#[path = "../../case-manager/tests/support/mod.rs"]
+mod support;
+
 use std::vec::Vec as SVec;
 
 use evalnet_case_manager::{CaseManager, CaseManagerClient, CaseOpened};
 use evalnet_registry::{EvaluatorRegistry, EvaluatorRegistryClient};
-use evalnet_shared::{
-    JobRef, PHASE_SEEDING, TIER_HIGH, TIER_LOW, TIER_MEDIUM,
-};
+use evalnet_shared::{JobRef, PHASE_FINALIZED, PHASE_SEEDING, TIER_HIGH, TIER_LOW, TIER_MEDIUM};
 use evalnet_stellar_escrow::{
-    Error as EscrowError, JobData, StellarEscrow, StellarEscrowClient, STATUS_EXPIRED,
-    STATUS_FUNDED, STATUS_OPEN, STATUS_REJECTED, STATUS_SUBMITTED,
+    Error as EscrowError, JobData, StellarEscrow, StellarEscrowClient, STATUS_COMPLETED,
+    STATUS_EXPIRED, STATUS_FUNDED, STATUS_OPEN, STATUS_REJECTED, STATUS_SUBMITTED,
 };
 use groth16_verifier::{Groth16Verifier, VerificationKey};
 use soroban_sdk::{
     crypto::bn254::{Bn254G1Affine, Bn254G2Affine},
     testutils::{Address as _, Events as _, Ledger as _, MockAuth, MockAuthInvoke},
     token::{Client as TokenClient, StellarAssetClient},
-    vec, Address, Bytes, BytesN, Env, Event as _, IntoVal, String, Symbol,
+    vec, Address, BytesN, Env, Event as _, IntoVal, String, Symbol,
 };
 
 const BUDGET: i128 = 50_000_000; // 5 USDC (7 decimals)
@@ -52,6 +53,8 @@ struct World {
     token_id: Address,
     escrow_id: Address,
     case_manager_id: Address,
+    registry_id: Address,
+    evaluators: SVec<(Address, u64)>,
     admin: Address,
     client: Address,
     provider: Address,
@@ -86,7 +89,7 @@ fn test_id_commit(env: &Env, i: usize) -> BytesN<32> {
 }
 
 fn sha256(env: &Env, salt: &[u8; 32]) -> BytesN<32> {
-    BytesN::from_array(env, &env.crypto().sha256(&Bytes::from_array(env, salt)).to_array())
+    support::sha256(env, salt)
 }
 
 fn mint(env: &Env, token_id: &Address, to: &Address, amount: i128) {
@@ -99,6 +102,14 @@ fn balance(env: &Env, token_id: &Address, who: &Address) -> i128 {
 
 impl World {
     fn new() -> World {
+        Self::with_real_proofs(false)
+    }
+
+    fn new_real_proofs() -> World {
+        Self::with_real_proofs(true)
+    }
+
+    fn with_real_proofs(real_proofs: bool) -> World {
         let env = Env::default();
         env.mock_all_auths();
         env.cost_estimate().budget().reset_unlimited();
@@ -120,10 +131,12 @@ impl World {
             EvaluatorRegistry,
             (admin.clone(), token_id.clone(), MIN_STAKE, EXIT_DELAY),
         );
-        let verifier_id = env.register(
-            Groth16Verifier,
-            (admin.clone(), zero_vk(&env), zero_vk(&env)),
-        );
+        let (ballot_vk, claim_vk) = if real_proofs {
+            support::verification_keys(&env)
+        } else {
+            (zero_vk(&env), zero_vk(&env))
+        };
+        let verifier_id = env.register(Groth16Verifier, (admin.clone(), ballot_vk, claim_vk));
 
         // The escrow address must be known before the CaseManager is
         // constructed (it whitelists the escrow as an open_case caller).
@@ -151,15 +164,21 @@ impl World {
         {
             let operator = Address::generate(&env);
             mint(&env, &token_id, &operator, MIN_STAKE + BOND);
+            let sk = 11 + 11 * i as u64;
+            let id_commit = if real_proofs {
+                support::id_commit(&env, &verifier_id, sk)
+            } else {
+                test_id_commit(&env, i)
+            };
             registry.register(
                 &operator,
                 &MIN_STAKE,
-                &test_id_commit(&env, i),
+                &id_commit,
                 &Symbol::new(&env, family),
                 &BytesN::from_array(&env, &[(i as u8) + 1; 32]),
                 &String::from_str(&env, "https://node.example"),
             );
-            evaluators.push(operator);
+            evaluators.push((operator, sk));
         }
 
         // Escrow: budget token and fee token are the same SAC here (the
@@ -167,7 +186,12 @@ impl World {
         env.register_at(
             &escrow_id,
             StellarEscrow,
-            (admin.clone(), case_manager_id.clone(), token_id.clone(), token_id.clone()),
+            (
+                admin.clone(),
+                case_manager_id.clone(),
+                token_id.clone(),
+                token_id.clone(),
+            ),
         );
 
         let client_initial = balance(&env, &token_id, &client);
@@ -177,6 +201,8 @@ impl World {
             token_id,
             escrow_id,
             case_manager_id,
+            registry_id,
+            evaluators,
             admin,
             client,
             provider,
@@ -203,23 +229,19 @@ impl World {
     }
 
     fn create_job(&self) -> u64 {
-        self.escrow()
-            .create_job(
-                &self.client,
-                &self.provider,
-                &BUDGET,
-                &(self.env.ledger().sequence() + EXPIRY_DELTA),
-                &BytesN::from_array(&self.env, &SPEC_HASH),
-                &TIER_LOW,
-            )
+        self.escrow().create_job(
+            &self.client,
+            &self.provider,
+            &BUDGET,
+            &(self.env.ledger().sequence() + EXPIRY_DELTA),
+            &BytesN::from_array(&self.env, &SPEC_HASH),
+            &TIER_LOW,
+        )
     }
 
     fn fund(&self, job_id: u64) {
-        self.escrow().fund(
-            &job_id,
-            &self.client,
-            &sha256(&self.env, &BUYER_SALT),
-        );
+        self.escrow()
+            .fund(&job_id, &self.client, &sha256(&self.env, &BUYER_SALT));
     }
 
     fn submit(&self, job_id: u64) -> u64 {
@@ -260,7 +282,10 @@ fn create_fund_submit_opens_case_with_escrow_caller_and_job_ref() {
     assert_eq!(job.fee, FEE);
     assert_eq!(job.buyer_seed_commit, sha256(&w.env, &BUYER_SALT));
     assert_eq!(balance(&w.env, &w.token_id, &w.escrow_id), BUDGET + FEE);
-    assert_eq!(balance(&w.env, &w.token_id, &w.client), w.client_initial - BUDGET - FEE);
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.client),
+        w.client_initial - BUDGET - FEE
+    );
 
     let case_id = w.submit(job_id);
     let job = w.escrow().get_job(&job_id);
@@ -274,8 +299,14 @@ fn create_fund_submit_opens_case_with_escrow_caller_and_job_ref() {
     // open_case (sub-invocation, authorized by the escrow).
     assert_eq!(balance(&w.env, &w.token_id, &w.escrow_id), BUDGET);
     assert_eq!(balance(&w.env, &w.token_id, &w.case_manager_id), FEE);
-    assert_eq!(balance(&w.env, &w.token_id, &w.client), w.client_initial - BUDGET - FEE);
-    assert_eq!(balance(&w.env, &w.token_id, &w.provider), w.provider_initial);
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.client),
+        w.client_initial - BUDGET - FEE
+    );
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.provider),
+        w.provider_initial
+    );
 
     // The case is live, in Seeding, with escrow's salt commits and job_ref.
     let case = w.cm().get_case(&case_id);
@@ -283,7 +314,10 @@ fn create_fund_submit_opens_case_with_escrow_caller_and_job_ref() {
     assert_eq!(case.phase, PHASE_SEEDING);
     assert_eq!(case.tier, TIER_LOW);
     assert_eq!(case.spec_hash, BytesN::from_array(&w.env, &SPEC_HASH));
-    assert_eq!(case.deliverable_hash, BytesN::from_array(&w.env, &DELIVERABLE_HASH));
+    assert_eq!(
+        case.deliverable_hash,
+        BytesN::from_array(&w.env, &DELIVERABLE_HASH)
+    );
     assert_eq!(case.fee, FEE);
     assert_eq!(
         case.job_ref,
@@ -309,23 +343,18 @@ fn case_opened_event_carries_escrow_job_ref() {
     w.fund(job_id2);
     let case_id2 = w.submit(job_id2);
     assert_eq!(case_id2, 1);
-    assert!(w
-        .env
-        .events()
-        .all()
-        .events()
-        .contains(
-            &CaseOpened {
-                case_id: case_id2,
-                job_ref: JobRef {
-                    chain: 1,
-                    contract: w.escrow_id.to_string(),
-                    job_id: String::from_str(&w.env, "1"),
-                },
-                tier: TIER_LOW,
-            }
-            .to_xdr(&w.env, &w.case_manager_id)
-        ));
+    assert!(w.env.events().all().events().contains(
+        &CaseOpened {
+            case_id: case_id2,
+            job_ref: JobRef {
+                chain: 1,
+                contract: w.escrow_id.to_string(),
+                job_id: String::from_str(&w.env, "1"),
+            },
+            tier: TIER_LOW,
+        }
+        .to_xdr(&w.env, &w.case_manager_id)
+    ));
 }
 
 // ---------------------------------------------------------------------------
@@ -373,7 +402,10 @@ fn cancelled_case_refunds_client_and_double_settle_rejected() {
     assert_eq!(job.status, STATUS_REJECTED);
     assert_eq!(balance(&w.env, &w.token_id, &w.escrow_id), 0);
     assert_eq!(balance(&w.env, &w.token_id, &w.client), w.client_initial);
-    assert_eq!(balance(&w.env, &w.token_id, &w.provider), w.provider_initial);
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.provider),
+        w.provider_initial
+    );
     assert_eq!(balance(&w.env, &w.token_id, &w.treasury), 0);
 
     // Exactly once.
@@ -383,19 +415,48 @@ fn cancelled_case_refunds_client_and_double_settle_rejected() {
     );
 }
 
-/// PASS → budget to the provider (Completed). Cannot be produced yet:
-/// case-manager (H2a) has no ballot/finalize/claim, so no real case can
-/// reach a PASS outcome on this branch.
+/// A real finalized PASS 3-1 case settles the escrow budget to the provider.
+/// Uses the same build-dir verification keys and prove-cli driver as the
+/// CaseManager e2e; no outcome or proof is mocked.
 #[test]
-#[ignore = "needs T2-H2b e2e helper: CaseManager has no finalize yet, so no real PASS outcome can be produced (no fakes in tests)"]
 fn pass_settlement_pays_provider() {
-    let w = World::new();
-    let (job_id, _case_id) = w.run_flow();
-    // TODO(T2-H2b): drive the case through seeds → bonds → ballots →
-    // finalize with the e2e proof helper, then assert:
-    // w.escrow().settle(&job_id);
-    // job.status == STATUS_COMPLETED, provider +BUDGET, escrow 0.
-    let _ = job_id;
+    if let Some(reason) = support::skip_reason() {
+        eprintln!("skipping escrow real-proof e2e: {reason}");
+        return;
+    }
+    let w = World::new_real_proofs();
+    let (job_id, case_id) = w.run_flow();
+    let finalized = support::finalize_pass(
+        &w.env,
+        &w.case_manager_id,
+        &w.registry_id,
+        case_id,
+        &w.evaluators,
+        &BUYER_SALT,
+        &PROVIDER_SALT,
+        7_000,
+    );
+    assert_eq!(finalized.case.phase, PHASE_FINALIZED);
+    assert_eq!(finalized.case.outcome, 1);
+    assert_eq!(finalized.nullifiers.len(), 4);
+    assert_eq!(finalized.per_winner_payout, BOND + FEE / 3);
+
+    w.escrow().settle(&job_id);
+    let job = w.escrow().get_job(&job_id);
+    assert_eq!(job.status, STATUS_COMPLETED);
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.provider),
+        w.provider_initial + BUDGET
+    );
+    assert_eq!(balance(&w.env, &w.token_id, &w.escrow_id), 0);
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.client),
+        w.client_initial - BUDGET - FEE
+    );
+    assert_eq!(
+        w.escrow().try_settle(&job_id),
+        Err(Ok(EscrowError::WrongPhase))
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -413,7 +474,9 @@ fn expiry_refund() {
     assert_eq!(balance(&w.env, &w.token_id, &w.escrow_id), BUDGET + FEE);
 
     // Before expiry: not refundable.
-    w.env.ledger().set_sequence_number(job.expired_at_ledger - 1);
+    w.env
+        .ledger()
+        .set_sequence_number(job.expired_at_ledger - 1);
     assert_eq!(
         w.escrow().try_claim_refund(&job_id),
         Err(Ok(EscrowError::DeadlineNotReached))
@@ -426,7 +489,10 @@ fn expiry_refund() {
     assert_eq!(job.status, STATUS_EXPIRED);
     assert_eq!(balance(&w.env, &w.token_id, &w.escrow_id), 0);
     assert_eq!(balance(&w.env, &w.token_id, &w.client), w.client_initial);
-    assert_eq!(balance(&w.env, &w.token_id, &w.provider), w.provider_initial);
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.provider),
+        w.provider_initial
+    );
 
     // Terminal: no second refund.
     assert_eq!(
@@ -463,7 +529,8 @@ fn guards_reject_wrong_callers_and_phases() {
         Err(Ok(EscrowError::JobNotFound))
     );
     assert_eq!(
-        w.escrow().try_submit(&99, &w.provider, &deliverable, &provider_commit),
+        w.escrow()
+            .try_submit(&99, &w.provider, &deliverable, &provider_commit),
         Err(Ok(EscrowError::JobNotFound))
     );
     assert_eq!(
@@ -480,12 +547,14 @@ fn guards_reject_wrong_callers_and_phases() {
     );
     // Only the job's provider can submit it.
     assert_eq!(
-        w.escrow().try_submit(&job_id, &stranger, &deliverable, &provider_commit),
+        w.escrow()
+            .try_submit(&job_id, &stranger, &deliverable, &provider_commit),
         Err(Ok(EscrowError::NotAuthorized))
     );
     // Submit before fund (status Open) is WrongPhase.
     assert_eq!(
-        w.escrow().try_submit(&job_id, &w.provider, &deliverable, &provider_commit),
+        w.escrow()
+            .try_submit(&job_id, &w.provider, &deliverable, &provider_commit),
         Err(Ok(EscrowError::WrongPhase))
     );
 
@@ -523,15 +592,14 @@ fn create_job_rejects_invalid_tier_and_past_expiry() {
 #[should_panic(expected = "expired_at must be in the future")]
 fn create_job_panics_on_past_expiry() {
     let w = World::new();
-    w.escrow()
-        .create_job(
-            &w.client,
-            &w.provider,
-            &BUDGET,
-            &w.env.ledger().sequence(), // not in the future
-            &BytesN::from_array(&w.env, &SPEC_HASH),
-            &TIER_LOW,
-        );
+    w.escrow().create_job(
+        &w.client,
+        &w.provider,
+        &BUDGET,
+        &w.env.ledger().sequence(), // not in the future
+        &BytesN::from_array(&w.env, &SPEC_HASH),
+        &TIER_LOW,
+    );
 }
 
 /// Fees are per tier, default to the IF-6 values, and admin-configurable;
@@ -556,7 +624,10 @@ fn fees_per_tier_default_to_if6_and_are_admin_configurable() {
     let job_id = w.create_job();
     w.fund(job_id);
     assert_eq!(w.escrow().get_job(&job_id).fee, 7_000_000);
-    assert_eq!(balance(&w.env, &w.token_id, &w.escrow_id), BUDGET + 7_000_000);
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.escrow_id),
+        BUDGET + 7_000_000
+    );
     assert_eq!(
         balance(&w.env, &w.token_id, &w.client),
         w.client_initial - BUDGET - 7_000_000
@@ -622,7 +693,14 @@ fn strict_auth_flow_authorizes_escrow_fee_transfer() {
             sub_invokes: &[],
         },
     }]);
-    w.escrow().create_job(&w.client, &w.provider, &BUDGET, &expired_at, &spec, &TIER_LOW);
+    w.escrow().create_job(
+        &w.client,
+        &w.provider,
+        &BUDGET,
+        &expired_at,
+        &spec,
+        &TIER_LOW,
+    );
 
     // fund: client authorizes fund plus the two SAC transfers it triggers
     // (budget first, then fee — same order as the contract).
@@ -669,7 +747,8 @@ fn strict_auth_flow_authorizes_escrow_fee_transfer() {
             sub_invokes: &[],
         },
     }]);
-    w.escrow().submit(&job_id, &w.provider, &deliverable, &provider_commit);
+    w.escrow()
+        .submit(&job_id, &w.provider, &deliverable, &provider_commit);
 
     // Money landed where the mocked-auth flow puts it.
     assert_eq!(balance(env, &w.token_id, &w.escrow_id), BUDGET);
