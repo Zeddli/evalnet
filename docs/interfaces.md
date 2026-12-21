@@ -92,7 +92,7 @@ Types
 ```rust
 #[contracttype] pub struct JobRef { pub chain: u32, pub contract: String, pub job_id: String }
 #[contracttype] pub struct Groth16Proof { pub a: BytesN<64>, pub b: BytesN<128>, pub c: BytesN<64> }
-// G1 = x||y, G2 = x.c1||x.c0||y.c1||y.c0, each coord 32 B big-endian (EIP-197 order). TBC(T1-H1) against soroban-examples/groth16_verifier.
+// G1 = x||y, G2 = x.c1||x.c0||y.c1||y.c0, each coord 32 B big-endian (EIP-197 order). CONFIRMED T1-H1 on testnet (snarkjs pi_b is [[c0,c1],[c0,c1]]: swap needed).
 #[contracttype] pub struct CaseView {
   pub case_id: u64, pub job_ref: JobRef, pub spec_hash: BytesN<32>, pub deliverable_hash: BytesN<32>,
   pub tier: u32, pub phase: u32, pub members: Vec<Address>, pub committee_root: BytesN<32>,
@@ -169,7 +169,7 @@ Errors (`#[contracterror]`, shared numbering)
 
 Groth16Verifier
 ```rust
-fn init(e, admin: Address, ballot_vk: VerificationKey, claim_vk: VerificationKey); // stored once
+fn __constructor(e, admin: Address, ballot_vk: VerificationKey, claim_vk: VerificationKey); // set atomically at deploy (no init front-running)
 fn verify(e, circuit: u32 /*1=ballot,2=claim,3=withdraw*/, proof: Groth16Proof, public_inputs: Vec<BytesN<32>>) -> bool;
 ```
 
@@ -187,7 +187,7 @@ Bond and payout: every member posts `bond` (same for the case). Winners (vote ==
 
 ## IF-3 Circuit public inputs and Poseidon
 
-Poseidon: circomlib BN254 Poseidon (`circomlibjs.buildPoseidon`), t = inputs + 1, full rounds 8, partial rounds per circomlib table (t=2:56, t=3:57, t=4:56). **TBC(T1-H1):** output must equal the Soroban Poseidon host function on the same inputs; the match test and parameters are recorded here.
+Poseidon: circomlib BN254 Poseidon (`circomlibjs.buildPoseidon`), t = inputs + 1, full rounds 8, partial rounds per circomlib table (t=2:56, t=3:57, t=4:56). **CONFIRMED T1-H1:** the `soroban-poseidon` crate (v30.0.0, host `poseidon_permutation`, circomlib parameters) equals circomlibjs on 12 vectors (1–3 inputs incl. 0 and r−1), in unit tests and on testnet. It rejects inputs ≥ r.
 
 | Value | Definition |
 |---|---|
