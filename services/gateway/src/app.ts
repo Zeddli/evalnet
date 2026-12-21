@@ -1,0 +1,761 @@
+import { randomUUID, randomBytes, createHash } from 'node:crypto';
+import express, { type Express, type NextFunction, type Request, type Response } from 'express';
+import {
+  HTTPFacilitatorClient,
+  getFacilitatorResponseError,
+  type HTTPProcessResult,
+  type HTTPRequestContext,
+  type HTTPResponseInstructions,
+  type ProcessSettleResultResponse,
+  type RouteConfig,
+  withPrivateCacheControl,
+} from '@x402/core/server';
+import { ExactStellarScheme } from '@x402/stellar/exact/server';
+import { ExpressAdapter, x402HTTPResourceServer, x402ResourceServer } from '@x402/express';
+import {
+  evaluationRequestSchema,
+  TIERS,
+  USDC_TESTNET,
+  DEFAULT_TIER,
+  type TierName,
+  type EvaluationRequest,
+} from './tiers.js';
+import { deliverableHash as deliverableHashOf, sealContent, specHash as specHashOf } from './envelope.js';
+import { JsonStore, type PendingOpenRecord } from './store.js';
+import { pinFile, pinJson } from './pinata.js';
+import { RevealScheduler } from './revealer.js';
+import type { CaseSubmitter } from './stellar.js';
+import { Keypair } from '@stellar/stellar-sdk';
+import type { Config } from './config.js';
+
+/**
+ * Gateway API (IF-6, T5-H1 scope): x402-paid `POST /v1/evaluations` and
+ * `GET /v1/cases/:case_id/envelope`. GET /v1/evaluations/:id is a minimal
+ * status view (phase/outcome/attestation are T5-H2). Webhooks, MCP and MPP
+ * sessions are T5-H2.
+ *
+ * Payment ordering (audit fix): the @x402/express paymentMiddleware settles
+ * AFTER the route handler responds, which let a payer who passed verify but
+ * then broke settlement get a case for free. We therefore drive
+ * x402HTTPResourceServer explicitly: verify → settle → (only on settle
+ * success) pin + open_case → 202 with the PAYMENT-RESPONSE header. If
+ * settlement succeeded but pin/open_case fails, the paid request is
+ * persisted as a `pending_open` record and retried (idempotent by request
+ * id) — never dropped silently.
+ *
+ * Error envelope everywhere: {"error": {"code", "message"}} with the IF-6
+ * codes (bad_request, payment_required, not_found, brief_invalid, too_large,
+ * upstream_unavailable).
+ */
+
+const BODY_LIMIT = '2mb';
+
+export interface GatewayDeps {
+  config: Config;
+  store: JsonStore;
+  submitter: CaseSubmitter;
+  scheduler: RevealScheduler;
+  /** Injectable for unit tests; default = Pinata v3 upload. */
+  pinFileFn?: typeof pinFile;
+  pinJsonFn?: typeof pinJson;
+  /** Injectable for unit tests (mock facilitator). */
+  facilitator?: HTTPFacilitatorClient;
+  /** Sync facilitator /supported at startup? Default true; tests pass false. */
+  syncFacilitator?: boolean;
+  /** Base retry delay (ms) for paid-but-unopened cases; tests shrink it. Default 5000. */
+  pendingRetryDelayMs?: number;
+}
+
+interface AdapterWithBody {
+  getBody?: () => unknown;
+}
+
+/** Error class mapping to an IF-6 code. */
+export class ApiError extends Error {
+  constructor(
+    public readonly code:
+      | 'bad_request'
+      | 'payment_required'
+      | 'not_found'
+      | 'brief_invalid'
+      | 'too_large'
+      | 'upstream_unavailable',
+    message: string,
+    public readonly status: number = 400,
+  ) {
+    super(message);
+  }
+}
+
+function sendError(res: Response, code: string, message: string, status: number): void {
+  res.status(status).json({ error: { code, message } });
+}
+
+/**
+ * Per-tier x402 price (IF-6 fee table). The tier rides in the JSON body, so
+ * the route config uses a DynamicPrice callback reading the parsed body via
+ * the Express adapter. Default tier: medium.
+ */
+function tierPrice(context: { adapter: unknown }): { asset: string; amount: string } {
+  const adapter = context.adapter as AdapterWithBody;
+  let tier: unknown;
+  try {
+    const body = typeof adapter?.getBody === 'function' ? adapter.getBody() : undefined;
+    tier = (body as { tier?: unknown } | undefined)?.tier;
+  } catch {
+    tier = undefined;
+  }
+  const name: TierName =
+    tier === 'low' || tier === 'medium' || tier === 'high' ? tier : DEFAULT_TIER;
+  return { asset: USDC_TESTNET, amount: TIERS[name].feeBaseUnits };
+}
+
+function originOf(req: Request): string {
+  const host = req.get('host');
+  return `${req.protocol}://${typeof host === 'string' ? host : ''}`.replace(/\/+$/, '');
+}
+
+export function buildGatewayApp(deps: GatewayDeps): Express {
+  const { config, store } = deps;
+
+  // Both env vars describe the same gateway account (task + IF-2): the
+  // x402 payments settle to PAY_TO and the same account signs open_case.
+  if (Keypair.fromSecret(config.GATEWAY_SECRET).publicKey() !== config.PAY_TO) {
+    throw new Error('config mismatch: PAY_TO must be the address derived from GATEWAY_SECRET');
+  }
+
+  const facilitator =
+    deps.facilitator ??
+    new HTTPFacilitatorClient({
+      url: config.X402_FACILITATOR_URL,
+      createAuthHeaders: async () => {
+        // OZ Relayer service key (Bearer). Never logged, never echoed.
+        const headers = { Authorization: `Bearer ${config.OZ_RELAYER_API_KEY}` };
+        return { verify: headers, settle: headers, supported: headers };
+      },
+    });
+
+  const x402Server = new x402ResourceServer(facilitator).register(
+    'stellar:testnet',
+    new ExactStellarScheme(),
+  );
+
+  const routeConfig: RouteConfig = {
+    accepts: [
+      {
+        scheme: 'exact',
+        // DynamicPrice: per-tier USDC base units from the request body.
+        price: tierPrice as unknown as string,
+        network: 'stellar:testnet',
+        payTo: config.PAY_TO,
+        maxTimeoutSeconds: 60,
+      },
+    ],
+    description: 'EvalNet evaluation request (opens a CaseManager case on Stellar testnet)',
+    mimeType: 'application/json',
+  };
+
+  // Explicit payment flow instead of paymentMiddleware (settle BEFORE the
+  // handler runs — see file comment).
+  const httpServer = new x402HTTPResourceServer(x402Server, {
+    'POST /v1/evaluations': routeConfig,
+  });
+
+  let initPromise: Promise<void> | undefined;
+  const ensureInit = async (): Promise<void> => {
+    if (!initPromise) {
+      initPromise = httpServer.initialize().catch((err: unknown) => {
+        initPromise = undefined; // allow a later request to retry /supported
+        throw err;
+      });
+    }
+    return initPromise;
+  };
+
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', true);
+
+  app.use(
+    express.json({ limit: BODY_LIMIT }),
+    (err: Error, _req: Request, res: Response, next: NextFunction) => {
+      if ('type' in err && (err as { type?: string }).type === 'entity.too.large') {
+        sendError(res, 'too_large', `body exceeds ${BODY_LIMIT}`, 413);
+        return;
+      }
+      next(err);
+    },
+  );
+
+  app.post('/v1/evaluations', (req: Request, res: Response) => {
+    void handlePaidEvaluation(req, res).catch((err: unknown) => {
+      if (err instanceof ApiError) {
+        sendError(res, err.code, err.message, err.status);
+        return;
+      }
+      console.error(err);
+      sendError(res, 'upstream_unavailable', 'internal error while opening the case', 502);
+    });
+  });
+
+  app.get('/v1/evaluations/:id', (req: Request, res: Response) => {
+    const rawId = req.params['id'];
+    const id = typeof rawId === 'string' ? rawId : '';
+
+    // Pending (or retried-to-open) paid request, keyed by request_id.
+    const pending = store.getPendingOpen(id);
+    if (pending !== undefined) {
+      if (pending.status === 'opened') {
+        res.json({
+          request_id: pending.request_id,
+          status: 'opened',
+          case_id: pending.case_id,
+          tx_hash: pending.tx_hash,
+        });
+      } else {
+        res.json({
+          request_id: pending.request_id,
+          status: 'pending_open',
+          attempts: pending.attempts,
+          last_error: pending.last_error,
+          amount: pending.amount,
+          payer: pending.payer,
+          created_at: pending.created_at,
+        });
+      }
+      return;
+    }
+
+    const rec = store.getCase(id);
+    if (rec === undefined) {
+      sendError(res, 'not_found', `evaluation ${id} not found`, 404);
+      return;
+    }
+    // Phase/outcome/attestation need the evaluator lane (T5-H2); today the
+    // gateway can report that the case exists and was opened.
+    res.json({
+      case_id: rec.case_id,
+      status: 'opened',
+      spec_hash: rec.spec_hash,
+      deliverable_hash: rec.deliverable_hash,
+      stellar: { contract: config.CASE_MANAGER_ID, tx_hash: rec.tx_hash },
+    });
+  });
+
+  app.get('/v1/cases/:case_id/envelope', (req: Request, res: Response) => {
+    const rawId = req.params['case_id'];
+    const id = typeof rawId === 'string' ? rawId : '';
+    const rec = store.getCase(id);
+    if (rec === undefined) {
+      sendError(res, 'not_found', `case ${id} not found`, 404);
+      return;
+    }
+    res.json({
+      v: 1,
+      alg: 'x25519-xsalsa20poly1305',
+      ciphertext_cid: rec.ciphertext_cid,
+      content_nonce: '0x' + rec.content_nonce_hex,
+      content_key_wrapped: {}, // re-encryption to committee members is T5-H2
+      spec_hash: rec.spec_hash,
+      deliverable_hash: rec.deliverable_hash,
+    });
+  });
+
+  // Unknown routes: IF-6 error envelope.
+  app.use((_req: Request, res: Response) => {
+    sendError(res, 'not_found', 'unknown route', 404);
+  });
+
+  return app;
+
+  // ---- paid handler ----
+
+  async function handlePaidEvaluation(req: Request, res: Response): Promise<void> {
+    // 1. Validate the body BEFORE the payment flow: an invalid request gets
+    //    a 400 with no 402 challenge (no payment demanded for garbage).
+    const parsed = parseEvaluationRequest(req.body);
+
+    // 2. Payment: verify, then settle. No side effects before settlement
+    //    succeeds (audit: settle-before-side-effects).
+    const adapter = new ExpressAdapter(req);
+    const path = req.path;
+    const context: HTTPRequestContext = {
+      adapter,
+      path,
+      decodedPath: path,
+      method: req.method,
+      paymentHeader: adapter.getHeader('payment-signature') || adapter.getHeader('x-payment'),
+    };
+
+    try {
+      if (deps.syncFacilitator ?? true) await ensureInit();
+      const result: HTTPProcessResult = await httpServer.processHTTPRequest(context);
+      if (result.type === 'no-payment-required') {
+        // The route config always matches POST /v1/evaluations; defensive.
+        sendError(res, 'payment_required', 'payment required', 402);
+        return;
+      }
+      if (result.type === 'payment-error') {
+        respondInstructions(res, result.response); // 402 challenge
+        return;
+      }
+
+      const settle: ProcessSettleResultResponse = await httpServer.processSettlement(
+        result.paymentPayload,
+        result.paymentRequirements,
+        result.declaredExtensions,
+        { request: context },
+        undefined,
+        result.beforeHandlerSettlement,
+      );
+      if (!settle.success) {
+        // Settlement failed: nothing has been pinned or opened on-chain.
+        respondInstructions(res, settle.response);
+        return;
+      }
+
+      // Echo the settlement result (PAYMENT-RESPONSE) on the final response.
+      for (const [key, value] of Object.entries(settle.headers)) {
+        res.setHeader(key, String(value));
+      }
+      res.setHeader(
+        'Cache-Control',
+        withPrivateCacheControl(
+          res.getHeader('Cache-Control') === undefined ? null : String(res.getHeader('Cache-Control')),
+        ),
+      );
+
+      // 3. Settled: record the paid request BEFORE any side effect, then
+      //    pin + open_case.
+      const tierName: TierName = parsed.tier ?? DEFAULT_TIER;
+      const outcome = await settleThenOpen(deps, originOf(req), parsed, {
+        payer: settle.payer,
+        amount: settle.requirements?.amount ?? TIERS[tierName].feeBaseUnits,
+        transaction: settle.transaction,
+      });
+      res.status(outcome.status).json(outcome.body);
+    } catch (err) {
+      const facilitatorErr = getFacilitatorResponseError(err);
+      if (facilitatorErr) {
+        sendError(res, 'upstream_unavailable', facilitatorErr.message, 502);
+        return;
+      }
+      throw err;
+    }
+  }
+
+  /** Write x402 response instructions (status/headers/body) onto the response. */
+  function respondInstructions(res: Response, r: HTTPResponseInstructions): void {
+    res.status(r.status);
+    for (const [key, value] of Object.entries(r.headers ?? {})) {
+      res.setHeader(key, String(value));
+    }
+    const contentType = r.headers['Content-Type'] ?? r.headers['content-type'] ?? '';
+    const mediaType = contentType.split(';')[0]?.trim().toLowerCase();
+    if (r.isHtml === true || (mediaType === 'text/plain' && typeof r.body === 'string')) {
+      res.send(r.body ?? '');
+      return;
+    }
+    res.json(r.body ?? {});
+  }
+}
+
+export interface OpenedOutcomeBody {
+  case_id: string;
+  status: 'opened';
+  spec_hash: string;
+  deliverable_hash: string;
+  stellar: { contract: string; tx_hash: string };
+}
+
+export interface PendingOpenOutcomeBody {
+  status: 'pending_open';
+  request_id: string;
+  amount: string;
+  spec_hash: string;
+  deliverable_hash: string;
+  error: string;
+}
+
+export interface EvaluationOutcome {
+  status: 202;
+  body: OpenedOutcomeBody | PendingOpenOutcomeBody;
+}
+
+export type ParsedEvaluation = EvaluationRequest;
+
+/**
+ * Body validation only (no payment, no side effects): 400/brief_invalid
+ * before any 402 challenge is produced.
+ */
+export function parseEvaluationRequest(body: unknown): ParsedEvaluation {
+  if (typeof body !== 'object' || body === null) {
+    throw new ApiError('bad_request', 'JSON body required');
+  }
+
+  // deliverable_url is T5-H2; refuse early to avoid SSRF.
+  if ('deliverable_url' in body) {
+    throw new ApiError(
+      'bad_request',
+      'deliverable_url is not supported yet; send deliverable.bytes_b64 instead',
+    );
+  }
+
+  const parsed = evaluationRequestSchema.safeParse(body);
+  if (!parsed.success) {
+    const briefBroken = parsed.error.issues.some((i) => i.path[0] === 'brief');
+    throw new ApiError(
+      briefBroken ? 'brief_invalid' : 'bad_request',
+      parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+    );
+  }
+  const { brief, deliverable, tier, buyer_seed_commit, job_ref } = parsed.data;
+
+  const deliverableBytes = Buffer.from(deliverable.bytes_b64, 'base64');
+  if (deliverableBytes.length === 0) {
+    throw new ApiError('bad_request', 'deliverable.bytes_b64 is empty');
+  }
+
+  return { brief, deliverable, tier, buyer_seed_commit, job_ref };
+}
+
+/**
+ * Core of the paid route AFTER settlement (unit-test entry: it performs no
+ * payment itself). Registers the paid request as a paid_unopened record and
+ * attempts pin + open_case; on failure the record stays pending and is
+ * retried with backoff (idempotent by request id).
+ */
+export async function processEvaluation(
+  deps: Pick<GatewayDeps, 'config' | 'store' | 'submitter' | 'scheduler' | 'pinFileFn' | 'pinJsonFn' | 'pendingRetryDelayMs'>,
+  origin: string,
+  body: unknown,
+): Promise<EvaluationOutcome> {
+  const parsed = parseEvaluationRequest(body);
+  const tierName: TierName = parsed.tier ?? DEFAULT_TIER;
+  return settleThenOpen(
+    deps,
+    origin,
+    parsed,
+    { amount: TIERS[tierName].feeBaseUnits },
+  );
+}
+
+export interface SettlementInfo {
+  payer?: string;
+  amount?: string;
+  transaction?: string;
+}
+
+/**
+ * Register the paid request (BEFORE side effects) and run the first open
+ * attempt. Duplicate paid requests with the same job_ref.job_id reuse the
+ * existing record (idempotency by request id); an already-opened one is not
+ * opened twice.
+ */
+async function settleThenOpen(
+  deps: Pick<
+    GatewayDeps,
+    | 'config'
+    | 'store'
+    | 'submitter'
+    | 'scheduler'
+    | 'pinFileFn'
+    | 'pinJsonFn'
+    | 'pendingRetryDelayMs'
+  >,
+  origin: string,
+  parsed: ParsedEvaluation,
+  payment: SettlementInfo,
+): Promise<EvaluationOutcome> {
+  const { config, store } = deps;
+  const requestId = parsed.job_ref?.job_id ?? randomUUID();
+
+  const existing = store.getPendingOpen(requestId);
+  if (existing !== undefined && existing.status === 'opened') {
+    // Idempotent by request id: never open a second case for a job we
+    // already opened (the duplicate payment cannot be refunded here; it is
+    // logged and reported as the existing case).
+    console.warn(`duplicate paid request for job_id ${requestId}; case ${existing.case_id} already open`);
+    return {
+      status: 202,
+      body: {
+        case_id: existing.case_id!,
+        status: 'opened',
+        spec_hash: existing.spec_hash,
+        deliverable_hash: existing.deliverable_hash,
+        stellar: { contract: config.CASE_MANAGER_ID, tx_hash: existing.tx_hash! },
+      },
+    };
+  }
+
+  const rec = existing ?? buildPendingRecord(origin, requestId, parsed, payment);
+  store.putPendingOpen(rec);
+
+  const ok = await attemptPendingOpen(deps, rec);
+  if (ok) {
+    return {
+      status: 202,
+      body: {
+        case_id: rec.case_id!,
+        status: 'opened',
+        spec_hash: rec.spec_hash,
+        deliverable_hash: rec.deliverable_hash,
+        stellar: { contract: config.CASE_MANAGER_ID, tx_hash: rec.tx_hash! },
+      },
+    };
+  }
+  schedulePendingRetry(deps, rec.request_id);
+  return {
+    status: 202,
+    body: {
+      status: 'pending_open',
+      request_id: rec.request_id,
+      amount: rec.amount,
+      spec_hash: rec.spec_hash,
+      deliverable_hash: rec.deliverable_hash,
+      error: rec.last_error ?? 'open_case failed; retry scheduled',
+    },
+  };
+}
+
+/** Build the paid_unopened record (seal + salts now; pins/open_case later). */
+function buildPendingRecord(
+  origin: string,
+  requestId: string,
+  parsed: ParsedEvaluation,
+  payment: SettlementInfo,
+): PendingOpenRecord {
+  const tierName: TierName = parsed.tier ?? DEFAULT_TIER;
+
+  const deliverableBytes = Buffer.from(parsed.deliverable.bytes_b64, 'base64');
+  const sHash = specHashOf(parsed.brief);
+  const dHash = deliverableHashOf(deliverableBytes);
+
+  // IF-4: seal {brief, deliverable} with a fresh content key. Sealing happens
+  // once here so retries reuse the same key, salts and ciphertext.
+  const sealed = sealContent(
+    parsed.brief,
+    { mime: parsed.deliverable.mime, bytes_b64: parsed.deliverable.bytes_b64 },
+    sHash,
+    dHash,
+  );
+
+  // Seed salts (IF-2 Web2 row): party 2 is always the gateway. Party 1 is
+  // the buyer's salt — client-supplied commit, else gateway-generated and
+  // revealed by us.
+  const gatewaySalt = randomBytes(32);
+  const gatewayCommit = createHash('sha256').update(gatewaySalt).digest();
+  let buyerSalt: Buffer | undefined;
+  let buyerCommit: Buffer;
+  if (parsed.buyer_seed_commit !== undefined) {
+    buyerCommit = Buffer.from(parsed.buyer_seed_commit.slice(2), 'hex');
+  } else {
+    buyerSalt = randomBytes(32);
+    buyerCommit = createHash('sha256').update(buyerSalt).digest();
+  }
+
+  return {
+    request_id: requestId,
+    payer: payment.payer,
+    amount: payment.amount ?? TIERS[tierName].feeBaseUnits,
+    transaction: payment.transaction,
+    origin,
+    job_id: requestId,
+    tier: tierName,
+    spec_hash: sHash,
+    deliverable_hash: dHash,
+    sealed_ciphertext_b64: Buffer.from(sealed.ciphertext).toString('base64'),
+    envelope: sealed.envelope,
+    content_key_hex: sealed.contentKeyHex,
+    content_nonce_hex: sealed.envelope.content_nonce.slice(2),
+    gateway_salt_hex: gatewaySalt.toString('hex'),
+    buyer_salt_hex: buyerSalt?.toString('hex'),
+    buyer_seed_commit_hex: buyerCommit.toString('hex'),
+    gateway_seed_commit_hex: gatewayCommit.toString('hex'),
+    status: 'paid_unopened',
+    attempts: 0,
+    created_at: Math.floor(Date.now() / 1000),
+    updated_at: Math.floor(Date.now() / 1000),
+  };
+}
+
+/**
+ * One pin + open_case attempt for a pending record. Every step persists its
+ * result, so a crash mid-pipeline resumes without redoing completed steps.
+ * Returns true and fills rec.case_id/tx_hash on success; on failure bumps
+ * attempts/last_error and returns false (record stays paid_unopened).
+ */
+export async function attemptPendingOpen(
+  deps: Pick<
+    GatewayDeps,
+    'config' | 'store' | 'submitter' | 'scheduler' | 'pinFileFn' | 'pinJsonFn'
+  >,
+  rec: PendingOpenRecord,
+): Promise<boolean> {
+  const { config, store, submitter, scheduler } = deps;
+  const touch = (patch: Partial<PendingOpenRecord>): void => {
+    Object.assign(rec, patch, { updated_at: Math.floor(Date.now() / 1000) });
+    store.putPendingOpen(rec);
+  };
+
+  try {
+    // Pin the ciphertext, then the envelope itself (IF-4). Reuse earlier
+    // pins across retries (idempotent, no duplicate IPFS content).
+    if (rec.ciphertext_cid === undefined) {
+      const ciphertext = Buffer.from(rec.sealed_ciphertext_b64, 'base64');
+      const cid = await (deps.pinFileFn ?? pinFile)(config.PINATA_JWT, 'content.bin', ciphertext);
+      const envelope = { ...rec.envelope, ciphertext_cid: cid };
+      touch({ ciphertext_cid: cid, envelope });
+    }
+    if (rec.envelope_cid === undefined) {
+      const cid = await (deps.pinJsonFn ?? pinJson)(
+        config.PINATA_JWT,
+        'envelope.json',
+        rec.envelope,
+      );
+      touch({ envelope_cid: cid });
+    }
+
+    let opened: Awaited<ReturnType<CaseSubmitter['openCase']>> | undefined;
+    if (rec.status === 'submitted') {
+      if (rec.signed_tx_hash === undefined || rec.max_time === undefined) {
+        throw new Error('submitted open_case record is missing its signed hash or max_time');
+      }
+      const found = await submitter.lookupTransaction(rec.signed_tx_hash);
+      if (found.status === 'SUCCESS') {
+        // The original transaction landed even though its RPC response was
+        // lost. Recover its return value; never submit another open_case.
+        opened = {
+          txHash: found.result.txHash,
+          ledger: found.result.ledger,
+          caseId: found.result.returnValue?.toString(),
+        };
+      } else if (
+        found.status === 'NOT_FOUND' &&
+        Math.floor(Date.now() / 1000) <= rec.max_time + 30
+      ) {
+        touch({ last_error: `open_case ${rec.signed_tx_hash} is still awaiting inclusion` });
+        return false;
+      } else {
+        // FAILED can never succeed. After maxTime + ledger-close slack,
+        // NOT_FOUND can never land. Only these outcomes permit a rebuild.
+        touch({ status: 'paid_unopened', signed_tx_hash: undefined, max_time: undefined });
+      }
+    }
+
+    if (opened === undefined) {
+      opened = await submitter.openCase({
+        chain: 4, // web2
+        jobRefContract: rec.origin,
+        jobRefJobId: rec.job_id,
+        specHash: Buffer.from(rec.spec_hash.slice(2), 'hex'),
+        deliverableHash: Buffer.from(rec.deliverable_hash.slice(2), 'hex'),
+        tier: TIERS[rec.tier as TierName].code,
+        fee: TIERS[rec.tier as TierName].feeBaseUnits,
+        buyerSeedCommit: Buffer.from(rec.buyer_seed_commit_hex, 'hex'),
+        gatewaySeedCommit: Buffer.from(rec.gateway_seed_commit_hex, 'hex'),
+      }, (submission) => {
+        touch({
+          status: 'submitted',
+          signed_tx_hash: submission.signed_tx_hash,
+          max_time: submission.max_time,
+          last_error: undefined,
+        });
+      });
+    }
+    const openedLedger = await submitter.getLatestLedger();
+    if (opened.caseId === undefined) {
+      throw new Error(
+        `open_case succeeded (${opened.txHash}) but the returned case_id could not be parsed`,
+      );
+    }
+
+    store.putCase({
+      case_id: opened.caseId,
+      job_id: rec.job_id,
+      tier: rec.tier,
+      spec_hash: rec.spec_hash,
+      deliverable_hash: rec.deliverable_hash,
+      ciphertext_cid: rec.ciphertext_cid!,
+      envelope_cid: rec.envelope_cid,
+      content_key_hex: rec.content_key_hex,
+      content_nonce_hex: rec.content_nonce_hex,
+      gateway_salt_hex: rec.gateway_salt_hex,
+      buyer_salt_hex: rec.buyer_salt_hex,
+      opened_ledger: openedLedger,
+      tx_hash: opened.txHash,
+      created_at: rec.created_at,
+    });
+
+    scheduler.schedule({
+      case_id: opened.caseId,
+      buyer_salt_hex: rec.buyer_salt_hex,
+      gateway_salt_hex: rec.gateway_salt_hex,
+      not_before_ledger: opened.ledger + 1, // reveal ≥ 1 ledger after open
+    });
+
+    touch({ status: 'opened', case_id: opened.caseId, tx_hash: opened.txHash, last_error: undefined });
+    return true;
+  } catch (err) {
+    touch({
+      attempts: rec.attempts + 1,
+      last_error: (err as Error).message,
+    });
+    return false;
+  }
+}
+
+// ---- pending-open retry loop (paid requests must never be dropped) ----
+
+const RETRY_BASE_MS = 5000;
+const RETRY_MAX_MS = 5 * 60_000;
+
+const retryTimers = new WeakMap<object, Map<string, ReturnType<typeof setTimeout>>>();
+
+function timersFor(deps: object): Map<string, ReturnType<typeof setTimeout>> {
+  let m = retryTimers.get(deps);
+  if (m === undefined) {
+    m = new Map();
+    retryTimers.set(deps, m);
+  }
+  return m;
+}
+
+/** Schedule one retry attempt for a pending record (no-op if one is queued). */
+function schedulePendingRetry(
+  deps: Pick<GatewayDeps, 'config' | 'store' | 'submitter' | 'scheduler' | 'pinFileFn' | 'pinJsonFn' | 'pendingRetryDelayMs'>,
+  requestId: string,
+): void {
+  const timers = timersFor(deps);
+  if (timers.has(requestId)) return; // a retry is already queued
+  const rec = deps.store.getPendingOpen(requestId);
+  if (rec === undefined || rec.status === 'opened') return;
+
+  const base = deps.pendingRetryDelayMs ?? RETRY_BASE_MS;
+  const delay = Math.min(base * 2 ** rec.attempts, RETRY_MAX_MS);
+  const timer = setTimeout(() => {
+    timers.delete(requestId);
+    void retryPendingOpen(deps, requestId);
+  }, delay);
+  timer.unref?.();
+  timers.set(requestId, timer);
+}
+
+async function retryPendingOpen(
+  deps: Pick<GatewayDeps, 'config' | 'store' | 'submitter' | 'scheduler' | 'pinFileFn' | 'pinJsonFn' | 'pendingRetryDelayMs'>,
+  requestId: string,
+): Promise<void> {
+  const rec = deps.store.getPendingOpen(requestId);
+  if (rec === undefined || rec.status === 'opened') return;
+  const ok = await attemptPendingOpen(deps, rec);
+  if (!ok) schedulePendingRetry(deps, requestId);
+}
+
+/** Resume retrying paid-but-unopened records after a restart. */
+export function resumePendingOpens(
+  deps: Pick<GatewayDeps, 'config' | 'store' | 'submitter' | 'scheduler' | 'pinFileFn' | 'pinJsonFn' | 'pendingRetryDelayMs'>,
+): void {
+  for (const rec of deps.store.listPendingOpens()) {
+    schedulePendingRetry(deps, rec.request_id);
+  }
+}

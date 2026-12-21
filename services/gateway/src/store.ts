@@ -1,0 +1,206 @@
+import { mkdirSync, renameSync, statSync, writeFileSync, closeSync, openSync, fsyncSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { Envelope } from './envelope.js';
+import type { TransactionSubmission } from './stellar.js';
+
+/**
+ * Tiny durable store for gateway-local secrets and reveal jobs.
+ *
+ * One JSON file in DATA_DIR, written atomically (tmp file + fsync + rename
+ * + directory fsync), always with mode 0600: it holds the content key and
+ * the seed salts that must never reach IPFS or the client.
+ */
+
+export interface CaseRecord {
+  /** Decimal string (IF-0: u64 in JSON as decimal string). */
+  case_id: string;
+  job_id: string;
+  tier: string;
+  spec_hash: string;
+  deliverable_hash: string;
+  ciphertext_cid: string;
+  envelope_cid?: string;
+  /** Content key + nonce: LOCAL ONLY (never pinned). */
+  content_key_hex: string;
+  /** Hex without 0x (24-byte secretbox nonce). */
+  content_nonce_hex: string;
+  /** Hex without 0x. */
+  gateway_salt_hex: string;
+  /** Present only when the gateway generated the buyer salt on the buyer's behalf (IF-2 Web2). */
+  buyer_salt_hex?: string;
+  opened_ledger: number;
+  tx_hash: string;
+  created_at: number;
+}
+
+export type RevealStatus = 'pending' | 'done' | 'failed' | 'deadline_passed';
+
+/**
+ * Paid request whose case is not (yet) open on-chain (audit fix: settle
+ * BEFORE side effects). Created right after a successful x402 settlement
+ * and before any pin/open_case attempt, so a paid request can never be
+ * dropped silently. Retries re-attempt the pipeline; idempotent by
+ * `request_id` (= job_ref.job_id or a gateway UUID).
+ */
+export interface PendingOpenRecord {
+  request_id: string;
+  /** x402 payer from the settlement (if the facilitator reported one). */
+  payer?: string;
+  /** Settled amount in base units (tier fee). */
+  amount: string;
+  /** Settlement tx hash (facilitator), if reported. */
+  transaction?: string;
+  /** Request origin — becomes job_ref.contract on open_case. */
+  origin: string;
+  /** job_ref.job_id used (or generated) for this request. */
+  job_id: string;
+  tier: string;
+  spec_hash: string;
+  deliverable_hash: string;
+  /** Sealed ciphertext (base64) so retries re-pin without the request body. */
+  sealed_ciphertext_b64: string;
+  /** IF-4 envelope JSON minus ciphertext_cid (set after the first pin). */
+  envelope: Envelope;
+  /** Local secrets for the eventual CaseRecord. */
+  content_key_hex: string;
+  content_nonce_hex: string;
+  gateway_salt_hex: string;
+  buyer_salt_hex?: string;
+  buyer_seed_commit_hex: string;
+  gateway_seed_commit_hex: string;
+  /** Pin results, kept across retries to avoid duplicate pins. */
+  ciphertext_cid?: string;
+  envelope_cid?: string;
+  status: 'paid_unopened' | 'submitted' | 'opened';
+  attempts: number;
+  last_error?: string;
+  /** Set atomically before send; used to recover after a lost RPC response. */
+  signed_tx_hash?: string;
+  max_time?: number;
+  case_id?: string;
+  tx_hash?: string;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface RevealJob {
+  case_id: string;
+  /** Seeds still to reveal: party 1 (buyer) if we hold the salt, party 2 (gateway) always. */
+  buyer_salt_hex?: string;
+  gateway_salt_hex: string;
+  /** Reveal only once this ledger is reached (≥ 1 ledger after open). */
+  not_before_ledger: number;
+  attempts: number;
+  /** Which parties still need a reveal. */
+  pending_buyer: boolean;
+  pending_gateway: boolean;
+  /** Per-party signed submissions, persisted before send for crash recovery. */
+  buyer_submission?: TransactionSubmission;
+  gateway_submission?: TransactionSubmission;
+  status: RevealStatus;
+  last_error?: string;
+}
+
+interface StoreShape {
+  version: 1;
+  cases: Record<string, CaseRecord>;
+  reveals: Record<string, RevealJob>;
+  paid_unopened: Record<string, PendingOpenRecord>;
+}
+
+const EMPTY: StoreShape = { version: 1, cases: {}, reveals: {}, paid_unopened: {} };
+
+export class JsonStore {
+  private readonly file: string;
+  private data: StoreShape = structuredClone(EMPTY);
+
+  constructor(dir: string) {
+    mkdirSync(dir, { recursive: true });
+    this.file = join(dir, 'gateway-store.json');
+    this.load();
+  }
+
+  private load(): void {
+    let raw: string;
+    try {
+      raw = readFileSync(this.file, 'utf8');
+    } catch {
+      this.data = structuredClone(EMPTY);
+      return;
+    }
+    const parsed = JSON.parse(raw) as StoreShape;
+    if (parsed.version !== 1) throw new Error(`unknown store version in ${this.file}`);
+    // Stores written before the paid-unopened lane have no paid_unopened map.
+    parsed.paid_unopened ??= {};
+    this.data = parsed;
+  }
+
+  /** Atomic write: tmp file (0600) → fsync → rename → fsync dir. */
+  private persist(): void {
+    const json = JSON.stringify(this.data, null, 2);
+    const tmp = `${this.file}.tmp`;
+    const fd = openSync(tmp, 'w', 0o600);
+    try {
+      writeFileSync(fd, json, 'utf8');
+      fsyncSync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    renameSync(tmp, this.file);
+    const dirFd = openSync(dirname(this.file), 'r');
+    try {
+      fsyncSync(dirFd);
+    } catch {
+      /* some filesystems refuse fsync on directories read-only — durability is best-effort there */
+    } finally {
+      closeSync(dirFd);
+    }
+    // Never leave the store readable by group/other.
+    try {
+      const st = statSync(this.file);
+      if (st.mode & 0o077) throw new Error(`store file ${this.file} has loose permissions`);
+    } catch {
+      /* stat failure here is non-fatal */
+    }
+  }
+
+  getCase(caseId: string): CaseRecord | undefined {
+    return this.data.cases[caseId];
+  }
+
+  putCase(rec: CaseRecord): void {
+    this.data.cases[rec.case_id] = rec;
+    this.persist();
+  }
+
+  getReveal(caseId: string): RevealJob | undefined {
+    return this.data.reveals[caseId];
+  }
+
+  getPendingOpen(requestId: string): PendingOpenRecord | undefined {
+    return this.data.paid_unopened[requestId];
+  }
+
+  putPendingOpen(rec: PendingOpenRecord): void {
+    this.data.paid_unopened[rec.request_id] = rec;
+    this.persist();
+  }
+
+  listPendingOpens(): PendingOpenRecord[] {
+    return Object.values(this.data.paid_unopened).filter((r) => r.status !== 'opened');
+  }
+
+  putReveal(job: RevealJob): void {
+    this.data.reveals[job.case_id] = job;
+    this.persist();
+  }
+
+  listPendingReveals(): RevealJob[] {
+    return Object.values(this.data.reveals).filter((j) => j.status === 'pending');
+  }
+
+  /** Test/ops helper: raw file mode check. */
+  fileMode(): number {
+    return statSync(this.file).mode & 0o777;
+  }
+}

@@ -1,0 +1,71 @@
+import { briefSchema, type Brief } from '@evalnet/evaluator';
+import { z } from 'zod';
+
+/**
+ * IF-6 tier table (docs/interfaces.md).
+ *
+ * Fees are "USDC base units, 7 decimals" per IF-6 (low 0.5, medium 1.0,
+ * high 1.5). The x402 payment is settled in testnet USDC with those base
+ * units. CaseManager's `fee_token` on testnet is native XLM (set at init),
+ * and XLM also has 7 decimals, so `open_case` receives the SAME numeric
+ * amount in XLM stroops: the buyer pays in USDC via x402 and the gateway
+ * then pays the (much cheaper) XLM fee into the contract from its own
+ * balance. On-chain fee ≠ revenue; it is the evaluation fee escrowed for
+ * evaluator payouts.
+ */
+export type TierName = 'low' | 'medium' | 'high';
+
+export interface TierInfo {
+  /** IF-2 Tier enum code. */
+  code: 1 | 2 | 3;
+  /** Committee size n and fault tolerance f (IF-0). */
+  n: 4 | 7 | 10;
+  f: 1 | 2 | 3;
+  /** Fee in base units (stroops): USDC for x402, XLM for open_case. */
+  feeBaseUnits: '5000000' | '10000000' | '15000000';
+}
+
+export const TIERS: Record<TierName, TierInfo> = {
+  low: { code: 1, n: 4, f: 1, feeBaseUnits: '5000000' },
+  medium: { code: 2, n: 7, f: 2, feeBaseUnits: '10000000' },
+  high: { code: 3, n: 10, f: 3, feeBaseUnits: '15000000' },
+};
+
+export const DEFAULT_TIER: TierName = 'medium';
+
+export function tierName(code: number): TierName {
+  const entry = (Object.entries(TIERS) as [TierName, TierInfo][]).find(([, t]) => t.code === code);
+  if (entry === undefined) throw new Error(`unknown tier code ${code}`);
+  return entry[0];
+}
+
+/** Testnet USDC SAC (Stellar x402 docs, "Supported Assets"). */
+export const USDC_TESTNET = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA';
+
+/** IF-6 request body for POST /v1/evaluations. Brief schema comes from @evalnet/evaluator (IF-5). */
+export const evaluationRequestSchema = z
+  .object({
+    brief: briefSchema,
+    deliverable: z
+      .object({
+        mime: z.string().min(1),
+        bytes_b64: z.string().min(1),
+      })
+      .strict(),
+    deliverable_url: z.string().min(1).optional(),
+    tier: z.enum(['low', 'medium', 'high']).optional(),
+    callback_url: z.url().optional(),
+    job_ref: z
+      .object({
+        contract: z.string().min(1),
+        job_id: z.string().min(1).max(64),
+      })
+      .strict()
+      .optional(),
+    buyer_seed_commit: z.string().regex(/^0x[0-9a-f]{64}$/).optional(),
+  })
+  .strict();
+
+export type EvaluationRequest = z.infer<typeof evaluationRequestSchema>;
+
+export type { Brief };
