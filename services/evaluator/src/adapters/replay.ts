@@ -7,14 +7,15 @@ import { AdapterError, type ModelAdapter, type PromptParts } from './types.js';
  * One recorded model response. `system` and `user` are stored for readability;
  * the replay key is sha256(system + "\n\x00\n" + user), matching how live
  * calls are keyed. `source: "handwritten"` marks responses authored without
- * API access.
+ * API access; `source: "codebuddy:<model>"` marks responses recorded live
+ * through the CodeBuddy CLI.
  */
 export interface Recording {
   prompt_sha256?: string;
   system: string;
   user: string;
   response: string;
-  source: 'recorded' | 'handwritten';
+  source: 'recorded' | 'handwritten' | `codebuddy:${string}`;
   note?: string;
 }
 
