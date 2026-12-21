@@ -192,5 +192,50 @@
         "bond_amount": 1000000
       }
     }
-  ]
+  ],
+  "gateway": {
+    "address": "GBH76V6QOHM2GY7JEY6PUBF6RW4FLA4EQ7KI3MG5ZRYQS4LP4IKXJKBG",
+    "note": "Configured as CaseManager gateway (opens Web2/Base/Solana cases)."
+  },
+  "treasury": {
+    "address": "GC56OD6TUFVFKQHDNKSP2WQJ3BVD3ENQCW6OVLYHNRKSEJWZQFI3GP7G"
+  },
+  "evaluator_nodes": {
+    "operator": "EvalNet team (demo nodes, labelled as team-run)",
+    "stake_xlm": 100,
+    "nodes": [
+      {
+        "name": "node-a",
+        "address": "GAB2RCUG7ISUKHIKHK6GF4XCMDOKF2NDI73HVLYYP2CCNHQJTRHS3XEO",
+        "model": "deepseek-v4.1-flash",
+        "declared_family": "deepseek",
+        "model_backend": "CodeBuddy CLI",
+        "register_tx": "57b35a1105294a0679dad3bc2350a2bc6b81c0a54f06123689c51242f4d486bb"
+      },
+      {
+        "name": "node-b",
+        "address": "GB7JKWZD4T2KJGXHGTINSEV3YFNDWAT6HO6A3YQVQX6Q7GX3AQVZFATL",
+        "model": "kimi-k3",
+        "declared_family": "moonshot",
+        "model_backend": "CodeBuddy CLI",
+        "register_tx": "9f93ab89cb09160eea6fc53ccaa85d39b97109afd27207f868a7bd3ecb9db2c3"
+      },
+      {
+        "name": "node-c",
+        "address": "GC753ML3SKW47DGCXKL4GSKBAHCTEBLX567IDDHFJBCGGEHPWEETVXWW",
+        "model": "glm-5.3",
+        "declared_family": "zhipu",
+        "model_backend": "CodeBuddy CLI",
+        "register_tx": "e2c5192dadb0c0e38f9e3b47daaab7131abafbd661cfbec13b6f214adcfd0ff7"
+      },
+      {
+        "name": "node-d",
+        "address": "GD7D5XNLLYNZUYQVH5MNOIQTG2EYTRIBVHKVUIEXOSP4CU6X5K3HXOLU",
+        "model": "minimax-m3.1-flash",
+        "declared_family": "minimax",
+        "model_backend": "CodeBuddy CLI",
+        "register_tx": "1515ec347719344847ee23bc84c95ca8118e460e1becfd240e66ad366553b65d"
+      }
+    ]
+  }
 }

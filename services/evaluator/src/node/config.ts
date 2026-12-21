@@ -35,8 +35,9 @@ export const configSchema = z
     EVALNET_MODEL: z.string().min(1).default(DEFAULT_CODEBUDDY_MODEL),
     /** Watch poll interval in ms. */
     POLL_MS: z.coerce.number().int().positive().default(5000),
-  })
-  .strict();
+  });
+// Not .strict(): this parses the whole process.env, which always carries
+// unrelated variables (PATH, HOME, ...). Unknown keys are stripped instead.
 
 export type Config = z.infer<typeof configSchema>;
 
