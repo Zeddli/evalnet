@@ -1,0 +1,45 @@
+{
+  "v": 1,
+  "title": "quarterly sales report data",
+  "criteria": [
+    {
+      "id": "schema-ok",
+      "text": "Returns valid JSON matching the report schema",
+      "must": true,
+      "check": "mech",
+      "mech_spec": {
+        "kind": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {
+            "region": {"type": "string"},
+            "quarter": {"type": "string"},
+            "monthly_sales": {
+              "type": "array",
+              "items": {"type": "integer", "minimum": 0},
+              "minItems": 3,
+              "maxItems": 3
+            }
+          },
+          "required": ["region", "quarter", "monthly_sales"],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "mentions-region",
+      "text": "Data names the EU region",
+      "must": true,
+      "check": "mech",
+      "mech_spec": {"kind": "contains", "needles": ["\"region\": \"EU\""]}
+    },
+    {
+      "id": "sales-plausible",
+      "text": "Every monthly_sales value is a non-negative whole number consistent with a quarterly report",
+      "must": true,
+      "check": "llm"
+    }
+  ],
+  "format": {"mime": ["application/json"], "max_bytes": 4000},
+  "deadline": 4102444800
+}

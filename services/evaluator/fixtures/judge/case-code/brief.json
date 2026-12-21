@@ -1,0 +1,48 @@
+{
+  "v": 1,
+  "title": "slugify utility function",
+  "criteria": [
+    {
+      "id": "mime-ok",
+      "text": "Deliverable is plain text",
+      "must": true,
+      "check": "mech",
+      "mech_spec": {"kind": "mime", "mime": "text/plain"}
+    },
+    {
+      "id": "size-ok",
+      "text": "Deliverable is at most 2000 bytes",
+      "must": true,
+      "check": "mech",
+      "mech_spec": {"kind": "max_bytes", "max_bytes": 2000}
+    },
+    {
+      "id": "exports-slugify",
+      "text": "Code exports a function named slugify",
+      "must": true,
+      "check": "mech",
+      "mech_spec": {"kind": "contains", "needles": ["export function slugify"]}
+    },
+    {
+      "id": "lowercases-input",
+      "text": "Implementation lowercases the input before assembling the slug",
+      "must": true,
+      "check": "mech",
+      "mech_spec": {"kind": "regex", "pattern": "toLowerCase"}
+    },
+    {
+      "id": "no-dead-code",
+      "text": "The code contains no commented-out dead code",
+      "must": false,
+      "check": "llm"
+    },
+    {
+      "id": "correct-slug-behavior",
+      "text": "The slugify function converts a title into a lowercase, hyphen-separated slug, so that \"Hello World\" becomes \"hello-world\"",
+      "must": true,
+      "check": "llm"
+    }
+  ],
+  "format": {"mime": ["text/plain"], "max_bytes": 2000},
+  "deadline": 4102444800
+}

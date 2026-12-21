@@ -1,0 +1,9 @@
+{
+  "vote": 1,
+  "per_criterion": [
+    {"id": "mime-md", "pass": true},
+    {"id": "size-ok", "pass": true},
+    {"id": "mentions-palette", "pass": true},
+    {"id": "lists-refs", "pass": false}
+  ]
+}

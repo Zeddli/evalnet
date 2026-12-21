@@ -1,0 +1,9 @@
+{
+  "vote": 0,
+  "per_criterion": [
+    {"id": "mime-json", "pass": false},
+    {"id": "size-ok", "pass": false},
+    {"id": "parses-as-json", "pass": false},
+    {"id": "items-described", "pass": false}
+  ]
+}

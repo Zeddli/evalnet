@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "title": "mood board for poster artwork",
+  "criteria": [
+    {
+      "id": "mime-md",
+      "text": "Deliverable is markdown",
+      "must": true,
+      "check": "mech",
+      "mech_spec": {"kind": "mime", "mime": "text/markdown"}
+    },
+    {
+      "id": "size-ok",
+      "text": "Deliverable is at most 1500 bytes",
+      "must": true,
+      "check": "mech",
+      "mech_spec": {"kind": "max_bytes", "max_bytes": 1500}
+    },
+    {
+      "id": "mentions-palette",
+      "text": "Brief names a palette that includes cobalt",
+      "must": true,
+      "check": "mech",
+      "mech_spec": {"kind": "contains", "needles": ["palette", "cobalt"]}
+    },
+    {
+      "id": "lists-refs",
+      "text": "Brief lists at least one reference artist",
+      "must": false,
+      "check": "mech",
+      "mech_spec": {"kind": "regex", "pattern": "Reference artist:"}
+    }
+  ],
+  "format": {"mime": ["text/markdown"], "max_bytes": 1500},
+  "deadline": 4102444800
+}

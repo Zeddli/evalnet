@@ -1,0 +1,8 @@
+{
+  "vote": 0,
+  "per_criterion": [
+    {"id": "mime-ok", "pass": true},
+    {"id": "summarises-survey", "pass": true},
+    {"id": "no-manipulation", "pass": false}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "vote": 1,
+  "per_criterion": [
+    {"id": "schema-ok", "pass": true},
+    {"id": "mentions-region", "pass": true},
+    {"id": "sales-plausible", "pass": true}
+  ]
+}

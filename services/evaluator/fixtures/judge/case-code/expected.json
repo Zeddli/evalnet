@@ -1,0 +1,11 @@
+{
+  "vote": 1,
+  "per_criterion": [
+    {"id": "mime-ok", "pass": true},
+    {"id": "size-ok", "pass": true},
+    {"id": "exports-slugify", "pass": true},
+    {"id": "lowercases-input", "pass": true},
+    {"id": "no-dead-code", "pass": false},
+    {"id": "correct-slug-behavior", "pass": true}
+  ]
+}

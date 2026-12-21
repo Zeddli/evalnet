@@ -1,0 +1,43 @@
+{
+  "v": 1,
+  "title": "inventory snapshot as JSON",
+  "criteria": [
+    {
+      "id": "mime-json",
+      "text": "Deliverable is application/json",
+      "must": true,
+      "check": "mech",
+      "mech_spec": {"kind": "mime", "mime": "application/json"}
+    },
+    {
+      "id": "size-ok",
+      "text": "Deliverable is at most 500 bytes",
+      "must": true,
+      "check": "mech",
+      "mech_spec": {"kind": "max_bytes", "max_bytes": 500}
+    },
+    {
+      "id": "parses-as-json",
+      "text": "Deliverable parses as JSON with a top-level items array",
+      "must": true,
+      "check": "mech",
+      "mech_spec": {
+        "kind": "json_schema",
+        "schema": {
+          "type": "object",
+          "properties": {"items": {"type": "array"}},
+          "required": ["items"],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "id": "items-described",
+      "text": "Every entry in items carries a human-readable description of the product",
+      "must": true,
+      "check": "llm"
+    }
+  ],
+  "format": {"mime": ["application/json"], "max_bytes": 500},
+  "deadline": 4102444800
+}

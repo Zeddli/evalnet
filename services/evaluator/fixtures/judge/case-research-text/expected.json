@@ -1,0 +1,9 @@
+{
+  "vote": 1,
+  "per_criterion": [
+    {"id": "has-citations", "pass": true},
+    {"id": "size-ok", "pass": true},
+    {"id": "on-topic", "pass": true},
+    {"id": "formal-tone", "pass": false}
+  ]
+}

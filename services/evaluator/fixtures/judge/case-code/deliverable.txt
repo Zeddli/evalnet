@@ -1,0 +1,10 @@
+export function slugify(title) {
+  const cleaned = title
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  return cleaned;
+}
+
+// console.log(slugify("Hello World")); // debug helper
