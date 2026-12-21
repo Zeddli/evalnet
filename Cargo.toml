@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["contracts/shared", "contracts/case_core"]
+members = ["contracts/shared", "contracts/case_core", "contracts/groth16-verifier"]
 
 [workspace.dependencies]
 soroban-sdk = "=30.0.0"

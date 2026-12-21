@@ -1,0 +1,11 @@
+{
+  "name": "@evalnet/circuits",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "test": "echo 'circuits are validated by ./test.sh (regenerates zkey/ptau + fixtures); run it directly'"
+  },
+  "devDependencies": {
+    "circomlib": "^2.0.5"
+  }
+}
