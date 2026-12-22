@@ -21,5 +21,16 @@
     "address": "0x2965c5a5fb5852d9902956b750e36d858ad6e65f",
     "tx_hash": "0x46600cb95c1c54dfe9f9079707814e43b445d44e32391790875dfc0e4807d7ef"
   },
-  "live_jobs": []
+  "live_jobs": [
+    {
+      "job_id": "1",
+      "case_id": "6383565",
+      "result": "PASS 4-0",
+      "submit_tx": "0x99e4195ea0c4896979be43b2aa410ddd1e37a5e36e30149efd8883d1f9d18422",
+      "stellar_open_tx": "a1aaf758600cbd0011e4c3337d554fc8c23c7d954cdc7f09ad78728f0aba430c",
+      "stellar_finalize_tx": "f6df46164122295bba6dbe3abe1ac09e1f42db3d3073b89083b6793e7b6a5beb",
+      "settle_tx": "0xfbb5228aff6452861be2bb01930fc7f23b2e43c62d0de48c5e9913d2b18c93ef",
+      "note": "Evaluation paid with x402 on Stellar; the gateway settled the job and the provider received 5 tUSDC."
+    }
+  ]
 }
