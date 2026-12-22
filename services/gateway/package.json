@@ -14,7 +14,8 @@
     "e2e:testnet": "tsx scripts/e2e-testnet.ts",
     "test:base": "vitest run --dir test-base",
     "base:deploy": "tsx --env-file=../../.env scripts/base-deploy.ts",
-    "base:live": "tsx --env-file=../../.env scripts/base-live.ts"
+    "base:live": "tsx --env-file=../../.env scripts/base-live.ts",
+    "escrow:live": "tsx scripts/escrow-live.ts"
   },
   "dependencies": {
     "@evalnet/attestation": "workspace:*",

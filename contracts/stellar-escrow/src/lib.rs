@@ -6,8 +6,8 @@
 //!
 //! Per-job lifecycle:
 //! - `create_job`: client opens the job (Open).
-//! - `fund`: client deposits the budget and the tier's evaluation fee
-//!   (IF-6 fee values, in the configured fee token, admin-configurable) and
+//! - `fund`: client deposits the budget and the tier's evaluation fee at the
+//!   job's own address (see below) (IF-6 fee values, in the configured fee token, admin-configurable) and
 //!   commits seed salt 1 (`buyer_seed_commit = sha256(salt)`; IF-2
 //!   "Stellar-native" salt party: the client commits at `fund`).
 //! - `submit`: provider commits seed salt 2 at `submit` and the escrow calls
@@ -34,13 +34,21 @@
 //! Storage layout (same policy as case-manager): instance storage holds ONLY
 //! configuration (admin, case_manager, tokens, per-tier fees, next_job_id);
 //! job state lives in persistent storage under `DataKey::Job(id)`. Instance
-//! (+ code) and persistent TTLs are extended to ~30 days whenever they fall
-//! below ~7 days.
+//! and code TTLs are extended by the operator (scripts/extend-ttl.sh), not by
+//! whichever call comes along when they run low.
 //!
-//! # Future work (T8-H2)
-//! Each job's deposit address is planned to be the escrow contract's muxed
-//! address (W…) with `mux_id = job_id`; the `job_id` here is a u64 counter
-//! so it can be used directly as `mux_id`.
+//! # Deposit addresses
+//! Each job has its own deposit address: the contract's muxed address (W…,
+//! CAP-84) with `mux_id = job_id`. `fund` takes it, checks it and transfers
+//! to it, so the client signs for that job's address and the token's transfer
+//! events carry the job id. Money must come in through `fund`: a token does
+//! not notify the receiving contract, so a plain transfer to a W-address
+//! cannot be credited to a job.
+//!
+//! # Known limit
+//! A party that withholds its salt cancels the case, and the client gets its
+//! money back. Both salts are committed before the committee is drawn, so
+//! this can block a verdict but not choose one.
 
 use evalnet_shared::{
     CaseView, JobRef, CHAIN_STELLAR_TESTNET, OUTCOME_FAIL, OUTCOME_INCONCLUSIVE, OUTCOME_PASS,
@@ -49,7 +57,7 @@ use evalnet_shared::{
 use soroban_sdk::{
     auth::{ContractContext, InvokerContractAuthEntry, SubContractInvocation},
     contract, contractclient, contracterror, contractevent, contractimpl, contracttype, vec,
-    Address, BytesN, Env, IntoVal, String, Symbol, Val, TryFromVal,
+    Address, BytesN, Env, IntoVal, MuxedAddress, String, Symbol, Val, TryFromVal,
 };
 
 /// Typed client for the deployed CaseManager contract (IF-2 signatures).
@@ -73,10 +81,12 @@ pub trait CaseManagerSpec {
     fn get_case(e: Env, case_id: u64) -> CaseView;
 }
 
-/// TTL policy (5 s ledgers): extend to ~30 days whenever the remaining
-/// TTL falls below ~7 days. Threshold must be <= extend-to (host rule).
-const TTL_THRESHOLD_LEDGERS: u32 = 120_960;
-const TTL_EXTEND_TO_LEDGERS: u32 = 518_400;
+/// Per-job records, same policy as case-manager: a new persistent entry gets
+/// the network's minimum of ~7 days without paying an extension; one below ~2
+/// days is extended back to ~7. An archived job can be restored, so a late
+/// `settle` or `claim_refund` never loses funds.
+const TTL_THRESHOLD_LEDGERS: u32 = 34_560;
+const TTL_EXTEND_TO_LEDGERS: u32 = 120_960;
 
 /// IF-6 evaluation fees per tier, converted to the fee token (USDC base
 /// units, 7 decimals). Defaults; admin can change them with `set_fee`.
@@ -188,6 +198,8 @@ pub enum Error {
     DeadlinePassed = 5,
     DeadlineNotReached = 6,
     InvalidTier = 21,
+    /// `deposit` is not this contract's muxed address for the job.
+    WrongDepositAddress = 23,
 }
 
 #[contract]
@@ -211,7 +223,6 @@ impl StellarEscrow {
         cfg_set(&e, &DataKey::FeeMedium, &FEE_MEDIUM_DEFAULT);
         cfg_set(&e, &DataKey::FeeHigh, &FEE_HIGH_DEFAULT);
         cfg_set(&e, &DataKey::NextJobId, &0u64);
-        extend_instance_ttl(&e);
     }
 
     /// Evaluation fee per tier (IF-6 values), admin-configurable.
@@ -222,14 +233,12 @@ impl StellarEscrow {
         admin.require_auth();
         assert!(fee > 0, "fee must be positive");
         let key = fee_key(tier)?;
-        extend_instance_ttl(&e);
         cfg_set(&e, &key, &fee);
         Ok(())
     }
 
     /// Current evaluation fee for a tier.
     pub fn get_fee(e: Env, tier: u32) -> Result<i128, Error> {
-        extend_instance_ttl(&e);
         let key = fee_key(tier)?;
         Ok(cfg_get(&e, &key).unwrap())
     }
@@ -253,7 +262,6 @@ impl StellarEscrow {
             expired_at_ledger > e.ledger().sequence(),
             "expired_at must be in the future"
         );
-        extend_instance_ttl(&e);
         let job_id: u64 = cfg_get(&e, &DataKey::NextJobId).unwrap();
         cfg_set(
             &e,
@@ -283,8 +291,14 @@ impl StellarEscrow {
 
     /// Deposit the budget and the tier's evaluation fee (ERC-8183 Funded)
     /// and commit seed salt 1 (the client's, IF-2 Stellar-native party 1).
-    pub fn fund(e: Env, job_id: u64, client: Address, buyer_seed_commit: BytesN<32>) -> Result<(), Error> {
-        extend_instance_ttl(&e);
+    /// `deposit` is the job's address: this contract with `mux_id = job_id`.
+    pub fn fund(
+        e: Env,
+        job_id: u64,
+        client: Address,
+        deposit: MuxedAddress,
+        buyer_seed_commit: BytesN<32>,
+    ) -> Result<(), Error> {
         let mut job = get_job(&e, job_id)?;
         extend_data_ttl(&e, &DataKey::Job(job_id));
         client.require_auth();
@@ -294,10 +308,12 @@ impl StellarEscrow {
         if job.status != STATUS_OPEN {
             return Err(Error::WrongPhase);
         }
-        let escrow = e.current_contract_address();
+        if deposit.address() != e.current_contract_address() || deposit.id() != Some(job_id) {
+            return Err(Error::WrongDepositAddress);
+        }
         let fee = fee_for(&e, job.tier)?;
-        budget_token(&e).transfer(&client, &escrow, &job.budget);
-        fee_token(&e).transfer(&client, &escrow, &fee);
+        budget_token(&e).transfer(&client, &deposit, &job.budget);
+        fee_token(&e).transfer(&client, &deposit, &fee);
         job.status = STATUS_FUNDED;
         job.fee = fee;
         job.buyer_seed_commit = buyer_seed_commit;
@@ -319,7 +335,6 @@ impl StellarEscrow {
         deliverable_hash: BytesN<32>,
         provider_seed_commit: BytesN<32>,
     ) -> Result<u64, Error> {
-        extend_instance_ttl(&e);
         let mut job = get_job(&e, job_id)?;
         extend_data_ttl(&e, &DataKey::Job(job_id));
         provider.require_auth();
@@ -383,7 +398,6 @@ impl StellarEscrow {
     /// either way). A cancelled case refunds the client the budget and the
     /// unspent fee (the fee came back from `cancel_if_seed_expired`).
     pub fn settle(e: Env, job_id: u64) -> Result<(), Error> {
-        extend_instance_ttl(&e);
         let mut job = get_job(&e, job_id)?;
         extend_data_ttl(&e, &DataKey::Job(job_id));
         if job.status != STATUS_SUBMITTED {
@@ -421,7 +435,6 @@ impl StellarEscrow {
     /// the job was never submitted, return the budget (+ the unspent fee)
     /// to the client. A submitted job is settled through `settle` instead.
     pub fn claim_refund(e: Env, job_id: u64) -> Result<(), Error> {
-        extend_instance_ttl(&e);
         let mut job = get_job(&e, job_id)?;
         extend_data_ttl(&e, &DataKey::Job(job_id));
         if job.status != STATUS_OPEN && job.status != STATUS_FUNDED {
@@ -444,7 +457,6 @@ impl StellarEscrow {
 
     /// IF-8183-shaped read view of a job.
     pub fn get_job(e: Env, job_id: u64) -> Result<JobData, Error> {
-        extend_instance_ttl(&e);
         get_job(&e, job_id)
     }
 }
@@ -546,16 +558,7 @@ where
     e.storage().persistent().set(key, val);
 }
 
-/// Extend the instance (+ code) TTL to ~30 days whenever it falls below
-/// ~7 days. Called by every public entry point.
-fn extend_instance_ttl(e: &Env) {
-    e.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD_LEDGERS, TTL_EXTEND_TO_LEDGERS);
-}
-
-/// Extend a persistent entry's TTL to ~30 days whenever it falls below
-/// ~7 days. The key must exist (just written or successfully read).
+/// Extend a persistent entry's TTL (see `TTL_THRESHOLD_LEDGERS`). The key must exist (just written or successfully read).
 fn extend_data_ttl(e: &Env, key: &DataKey) {
     e.storage()
         .persistent()

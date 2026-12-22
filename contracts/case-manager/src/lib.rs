@@ -69,7 +69,9 @@ use evalnet_shared::{
 use soroban_poseidon::poseidon_hash;
 use soroban_sdk::{
     contract, contractclient, contractevent, contractimpl, contracttype, crypto::bn254::Bn254Fr,
-    vec, Address, Bytes, BytesN, Env, IntoVal, Symbol, TryFromVal, Val, Vec, U256,
+    vec,
+    xdr::ToXdr,
+    Address, Bytes, BytesN, Env, IntoVal, Symbol, TryFromVal, Val, Vec, U256,
 };
 
 /// Per-case records: a case lives about one day (claim window 17,280
@@ -282,6 +284,8 @@ enum DataKey {
     Claimed(u64, BytesN<32>),
     /// Unclaimed winner amounts already swept to the treasury.
     Swept(u64),
+    /// sha256 of the job reference → its latest case.
+    Job(BytesN<32>),
 }
 
 #[contract]
@@ -343,6 +347,14 @@ impl CaseManager {
         }
         let tier = tier_of(tier)?;
         assert!(fee > 0, "fee must be positive");
+        // One case per job, so nobody can ask again until a verdict suits them.
+        // Only a cancelled case, which had no verdict, may be replaced.
+        let job_key = DataKey::Job(e.crypto().sha256(&job_ref.clone().to_xdr(&e)).to_bytes());
+        if let Some(previous) = data_get::<u64>(&e, &job_key) {
+            if get_case(&e, previous)?.phase != Phase::Cancelled.code() {
+                return Err(Error::DuplicateJob);
+            }
+        }
         fee_token(&e).transfer(&caller, e.current_contract_address(), &fee);
 
         let case_id: u64 = cfg_get(&e, &DataKey::NextCaseId).unwrap();
@@ -387,6 +399,8 @@ impl CaseManager {
         };
         data_set(&e, &DataKey::Case(case_id), &case);
         extend_data_ttl(&e, &DataKey::Case(case_id));
+        data_set(&e, &job_key, &case_id);
+        extend_data_ttl(&e, &job_key);
         CaseOpened {
             case_id,
             job_ref: case.job_ref.clone(),

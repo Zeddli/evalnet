@@ -8,6 +8,7 @@ import { buildGatewayApp, processEvaluation, type GatewayDeps, type EvaluationOu
 import { signAttestation } from '@evalnet/attestation';
 import { JobRefused, type BaseGateway } from '../src/base.js';
 import { JsonStore } from '../src/store.js';
+import type { ChainCase } from '../src/verdicts.js';
 import { RevealScheduler } from '../src/revealer.js';
 import { HTTPFacilitatorClient } from '@x402/core/server';
 import canonicalize from 'canonicalize';
@@ -523,6 +524,74 @@ describe('Base jobs', () => {
         .send({ ...validBody(), job_ref: bad });
       expect(res.status).toBe(400);
     }
+  });
+});
+
+describe('content of Stellar escrow cases', () => {
+  const content = () => {
+    const { deliverable } = validBody();
+    return { brief, deliverable };
+  };
+  const hash = (data: string) => createHash('sha256').update(data).digest();
+  const view = (over: Partial<ChainCase> = {}): ChainCase => ({
+    case_id: 77n,
+    job_ref: { chain: 1, contract: 'C' + 'B'.repeat(55), job_id: '3' },
+    spec_hash: hash(canonicalize(brief)!),
+    deliverable_hash: hash('{"ok":true}'),
+    tier: 1,
+    phase: 1,
+    approve: 0,
+    reject: 0,
+    outcome: 0,
+    ...over,
+  });
+  const post = (v: ChainCase | Error, body: object = content(), id = '77') =>
+    request(
+      buildGatewayApp({
+        ...deps,
+        readCase: async () => {
+          if (v instanceof Error) throw v;
+          return v;
+        },
+      }),
+    )
+      .post(`/v1/cases/${id}/content`)
+      .send(body);
+
+  it('is taken once, for free, and stored for the committee', async () => {
+    const res = await post(view());
+    expect(res.status).toBe(200);
+    const rec = deps.store.getCase('77')!;
+    expect(rec).toMatchObject({ job_id: '3', tier: 'low', opened_ledger: 500, contract: config.CASE_MANAGER_ID });
+    expect(rec.envelope!.content_key_wrapped).toEqual({});
+    // The key never leaves the gateway unwrapped.
+    expect(JSON.stringify([res.body, rec.envelope])).not.toContain(rec.content_key_hex);
+
+    // A second upload keeps the first key, which members may already hold.
+    expect((await post(view())).status).toBe(200);
+    expect(deps.store.getCase('77')!.content_key_hex).toBe(rec.content_key_hex);
+    expect(pinnedFiles).toHaveLength(1);
+  });
+
+  it('is refused, and nothing pinned, unless it is what the case was paid for', async () => {
+    const other = { mime: 'application/json', bytes_b64: Buffer.from('{}').toString('base64') };
+    const refused: [ReturnType<typeof post>, number, string][] = [
+      [post(view(), { ...content(), deliverable: other }), 400, 'does not match'],
+      [post(view(), { ...content(), brief: { ...brief, title: 'easier' } }), 400, 'does not match'],
+      [post(view({ job_ref: { chain: 4, contract: 'https://gw.example', job_id: 'x' } })), 400, 'escrow'],
+      [post(view({ phase: 2 })), 400, 'too late'],
+      [post(view(), { ...content(), tier: 'low' }), 400, 'tier'],
+      [post(new Error('HostError: Error(Contract, #3)')), 404, 'unknown case'],
+      [post(new Error('rpc down')), 502, 'try again'],
+      [post(view(), content(), '__proto__'), 404, 'unknown case'],
+    ];
+    for (const [pending, status, message] of refused) {
+      const res = await pending;
+      expect(res.body.error.message).toContain(message);
+      expect(res.status).toBe(status);
+    }
+    expect(pinnedFiles).toHaveLength(0);
+    expect(deps.store.getCase('77')).toBeUndefined();
   });
 });
 

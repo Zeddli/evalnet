@@ -7,7 +7,7 @@ import { buildGatewayApp, resumePendingOpens } from './app.js';
 import { JsonStore } from './store.js';
 import { RevealScheduler } from './revealer.js';
 import { StellarSubmitter } from './stellar.js';
-import { pollVerdicts } from './verdicts.js';
+import { pollVerdicts, readCase } from './verdicts.js';
 import { deliverWebhooks } from './webhook.js';
 import { EnvelopeWatcher, StellarRegistryReader } from './watcher.js';
 
@@ -65,7 +65,19 @@ const base =
       })
     : undefined;
 
-const app = buildGatewayApp({ config, store, submitter, scheduler, base });
+const chain = {
+  server: rpcServer,
+  passphrase: config.STELLAR_NETWORK_PASSPHRASE,
+  caseManagerId: config.CASE_MANAGER_ID,
+};
+const app = buildGatewayApp({
+  config,
+  store,
+  submitter,
+  scheduler,
+  base,
+  readCase: (caseId) => readCase(chain, caseId),
+});
 
 const server = app.listen(config.PORT, () => {
   console.log(`evalnet gateway listening on :${config.PORT} (payTo ${config.PAY_TO})`);
@@ -75,9 +87,7 @@ const server = app.listen(config.PORT, () => {
   envelopeWatcher?.start();
   void every5s(() =>
     pollVerdicts({
-      server: rpcServer,
-      passphrase: config.STELLAR_NETWORK_PASSPHRASE,
-      caseManagerId: config.CASE_MANAGER_ID,
+      ...chain,
       store,
       keys: { ed25519Sk: config.RELAYER_ED25519_SK, secp256k1Sk: config.RELAYER_SECP256K1_SK },
       log,

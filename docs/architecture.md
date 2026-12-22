@@ -217,7 +217,7 @@ sequenceDiagram
 ### 5.5 `StellarEscrow` (for Stellar-native jobs)
 - An ERC-8183-shaped state machine: Open → Funded → Submitted → Completed / Rejected / Expired.
 - Its evaluator is always `CaseManager`.
-- Each job's deposit address is the escrow contract's **muxed address (W…) with `mux_id = job_id`**. Payments land in the right job without a memo or a separate contract.
+- Each job's deposit address is the escrow contract's **muxed address (W…) with `mux_id = job_id`**. `fund` takes this address, checks it and pulls the deposit to it, so every deposit is labelled with its job on the ledger without a memo or a separate contract. (A token never notifies the receiving contract, so a plain transfer to the W-address could not be credited.)
 
 ---
 

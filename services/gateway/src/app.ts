@@ -13,6 +13,7 @@ import {
 import { ExactStellarScheme } from '@x402/stellar/exact/server';
 import { ExpressAdapter, x402HTTPResourceServer, x402ResourceServer } from '@x402/express';
 import {
+  contentSchema,
   evaluationRequestSchema,
   TIERS,
   USDC_TESTNET,
@@ -23,12 +24,15 @@ import {
 import { Chain, publicKeys, verifyAttestation } from '@evalnet/attestation';
 import { buildEnvelope, deliverableHashOf, sealContent, specHashOf } from '@evalnet/evaluator';
 import { JobRefused, type BaseGateway } from './base.js';
+import { acceptContent, ContentRefused } from './content.js';
 import { JsonStore, type PendingOpenRecord } from './store.js';
 import { pinFile, pinJson } from './pinata.js';
 import { RevealScheduler } from './revealer.js';
 import type { CaseSubmitter } from './stellar.js';
 import { parseCallbackUrl, resolvePublic, type Resolver } from './webhook.js';
 import { Keypair } from '@stellar/stellar-sdk';
+import type { ZodType } from 'zod';
+import type { ChainCase } from './verdicts.js';
 import type { Config } from './config.js';
 
 /**
@@ -66,6 +70,8 @@ export interface GatewayDeps {
   syncFacilitator?: boolean;
   /** Base Sepolia lane; absent = evaluations of Base jobs are refused. */
   base?: BaseGateway;
+  /** get_case on CaseManager (IF-2). */
+  readCase?: (caseId: string) => Promise<ChainCase>;
   /** Injectable for unit tests; default = system DNS. */
   resolveHost?: Resolver;
   /** Base retry delay (ms) for paid-but-unopened cases; tests shrink it. Default 5000. */
@@ -191,16 +197,27 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
     },
   );
 
-  app.post('/v1/evaluations', (req: Request, res: Response) => {
-    void handlePaidEvaluation(req, res).catch((err: unknown) => {
-      if (err instanceof ApiError) {
-        sendError(res, err.code, err.message, err.status);
-        return;
-      }
-      console.error(err);
-      sendError(res, 'upstream_unavailable', 'internal error while opening the case', 502);
-    });
-  });
+  const route =
+    (handler: (req: Request, res: Response) => Promise<void>, failure: string) =>
+    (req: Request, res: Response): void => {
+      void handler(req, res).catch((err: unknown) => {
+        if (err instanceof ApiError) {
+          sendError(res, err.code, err.message, err.status);
+          return;
+        }
+        console.error(err);
+        sendError(res, 'upstream_unavailable', failure, 502);
+      });
+    };
+
+  app.post(
+    '/v1/evaluations',
+    route(handlePaidEvaluation, 'internal error while opening the case'),
+  );
+  app.post(
+    '/v1/cases/:case_id/content',
+    route(handleContent, 'could not store the content, try again'),
+  );
 
   app.get('/v1/evaluations/:id', (req: Request, res: Response) => {
     const rawId = req.params['id'];
@@ -300,6 +317,38 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
 
   const jobsInPayment = new Set<string>();
   return app;
+
+  /** Content of a Stellar escrow job's case (see content.ts). */
+  async function handleContent(req: Request, res: Response): Promise<void> {
+    const caseId = String(req.params['case_id']);
+    const { readCase } = deps;
+    if (readCase === undefined || !/^[1-9][0-9]{0,18}$/.test(caseId)) {
+      throw new ApiError('not_found', 'unknown case', 404);
+    }
+    const content = parseBody(contentSchema, req.body);
+    try {
+      await acceptContent(
+        {
+          store,
+          caseManagerId: config.CASE_MANAGER_ID,
+          readCase,
+          getLatestLedger: () => deps.submitter.getLatestLedger(),
+          pinFile: (name, bytes) => (deps.pinFileFn ?? pinFile)(config.PINATA_JWT, name, bytes),
+          pinJson: (name, value) => (deps.pinJsonFn ?? pinJson)(config.PINATA_JWT, name, value),
+        },
+        caseId,
+        content,
+      );
+    } catch (e) {
+      if (e instanceof ContentRefused) throw new ApiError('bad_request', e.message);
+      // CaseNotFound (IF-2)
+      if ((e as Error).message.includes('Error(Contract, #3)')) {
+        throw new ApiError('not_found', 'unknown case', 404);
+      }
+      throw e;
+    }
+    res.json({ case_id: caseId, status: 'accepted' });
+  }
 
   // ---- paid handler ----
 
@@ -504,20 +553,10 @@ export function parseEvaluationRequest(body: unknown): ParsedEvaluation {
     );
   }
 
-  const parsed = evaluationRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    const briefBroken = parsed.error.issues.some((i) => i.path[0] === 'brief');
-    throw new ApiError(
-      briefBroken ? 'brief_invalid' : 'bad_request',
-      parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
-    );
-  }
-  const { brief, deliverable, tier, buyer_seed_commit, job_ref, callback_url } = parsed.data;
-
-  const deliverableBytes = Buffer.from(deliverable.bytes_b64, 'base64');
-  if (deliverableBytes.length === 0) {
-    throw new ApiError('bad_request', 'deliverable.bytes_b64 is empty');
-  }
+  const { brief, deliverable, tier, buyer_seed_commit, job_ref, callback_url } = parseBody(
+    evaluationRequestSchema,
+    body,
+  );
 
   if (callback_url !== undefined) {
     try {
@@ -528,6 +567,25 @@ export function parseEvaluationRequest(body: unknown): ParsedEvaluation {
   }
 
   return { brief, deliverable, tier, buyer_seed_commit, job_ref, callback_url };
+}
+
+/** Checks a body that carries a brief and a deliverable. */
+function parseBody<T extends { deliverable: { bytes_b64: string } }>(
+  schema: ZodType<T>,
+  body: unknown,
+): T {
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    const briefBroken = parsed.error.issues.some((i) => i.path[0] === 'brief');
+    throw new ApiError(
+      briefBroken ? 'brief_invalid' : 'bad_request',
+      parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+    );
+  }
+  if (Buffer.from(parsed.data.deliverable.bytes_b64, 'base64').length === 0) {
+    throw new ApiError('bad_request', 'deliverable.bytes_b64 is empty');
+  }
+  return parsed.data;
 }
 
 /**

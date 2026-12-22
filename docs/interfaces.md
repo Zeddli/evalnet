@@ -119,6 +119,7 @@ fn __constructor(e, admin: Address, registry: Address, verifier: Address, fee_to
 fn open_case(e, caller: Address, job_ref: JobRef, spec_hash: BytesN<32>, deliverable_hash: BytesN<32>,
              tier: u32, fee: i128, buyer_seed_commit: BytesN<32>, gateway_seed_commit: BytesN<32>) -> u64;
              // caller ∈ {gateway, escrow}, require_auth; fee transferred in
+             // one case per job_ref: DuplicateJob = 22, unless the previous case was cancelled
 fn reveal_seed(e, case_id: u64, party: u32, salt: BytesN<32>);   // commit = sha256(salt); draws committee when both are in
 fn post_bond(e, case_id: u64, operator: Address);                // operator.require_auth; amount = case.bond
 fn commit_ballot(e, case_id: u64, nullifier: BytesN<32>, vote_commit: BytesN<32>, proof: Groth16Proof); // no auth: proof is the auth
@@ -294,6 +295,7 @@ REST
 |---|---|
 | `POST /v1/evaluations` | Body `{brief, deliverable?: {mime, bytes_b64}, deliverable_url?, tier?: "low"\|"medium"\|"high", callback_url?, job_ref?, buyer_seed_commit?}`. No payment → `402` with x402 `PaymentRequired` (scheme `exact`, network `stellar:testnet`, asset USDC SAC, `amount` per tier). Paid → `202 {case_id, status:"opened", spec_hash, deliverable_hash, stellar:{contract, tx_hash}}` |
 | `GET /v1/evaluations/:case_id` | `200 {case_id, phase, outcome?, counts?, attestation?, settlement?}`; also accepts the `job_id` of a paid request |
+| `POST /v1/cases/:case_id/content` | Body `{brief, deliverable}`, free. Stellar escrow jobs only (see below) → `200 {case_id, status:"accepted"}` |
 | `GET /v1/cases/:case_id/envelope` | `200 IF-4` (members only see their wrapped key work) |
 | `GET /v1/attestation/keys` | `200 {ed25519_pk, secp256k1_addr}` |
 | `POST /v1/attestations/verify` | Body IF-1 → `200 {valid: bool, reasons: [string]}` |
@@ -311,6 +313,10 @@ Webhook: `POST callback_url` with body `{"event": "verdict", "attestation": IF-1
 - `expiredAt` leaves time for every phase of the tier plus 10 minutes.
 
 One evaluation is ever sold per Base job, whoever pays. Once the verdict is signed the gateway calls `EvalNetEvaluator.settle` (up to 6 attempts with backoff), and `GET /v1/evaluations/:case_id` adds `settlement: {state: "pending"|"settled"|"failed", tx_hash?}`. Anyone holding the attestation can also call `settle` themselves.
+
+**Stellar escrow jobs.** `StellarEscrow` opens and pays the case itself, with no gateway involved. One of the parties then uploads the brief and the deliverable to `POST /v1/cases/:case_id/content`, so that the gateway can encrypt them for the committee. The gateway accepts them only if both hashes match the on-chain case and the case is still `Seeding`. The uploader must reveal its salt **after** the upload is accepted, because the committee's keys are made when both salts are out.
+
+Escrow calls: `create_job(client, provider, budget, expired_at_ledger, spec_hash, tier) -> u64`, `fund(job_id, client, deposit: MuxedAddress, buyer_seed_commit)`, `submit(job_id, provider, deliverable_hash, provider_seed_commit) -> case_id`, `settle(job_id)` (anyone), `claim_refund(job_id)`, `get_job(job_id)`. `deposit` is the job's own address: the escrow's muxed `W…` address with id = `job_id`; any other address fails with `WrongDepositAddress = 23`. Deposit through `fund` only: a plain transfer to a `W…` address reaches the escrow but cannot be credited to a job.
 
 Not built: `deliverable_url`, MPP sessions, MCP over streamable HTTP.
 

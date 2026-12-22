@@ -154,6 +154,8 @@ pub enum Error {
     InsufficientStake = 19,
     ExitPending = 20,
     InvalidTier = 21,
+    /// The job already has a case (23 is used by StellarEscrow).
+    DuplicateJob = 22,
 }
 
 #[cfg(any(test, feature = "testutils"))]

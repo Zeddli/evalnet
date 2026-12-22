@@ -78,6 +78,9 @@ export const evaluationRequestSchema = z
   })
   .strict();
 
+/** Body of POST /v1/cases/:case_id/content. */
+export const contentSchema = evaluationRequestSchema.pick({ brief: true, deliverable: true });
+
 export type EvaluationRequest = z.infer<typeof evaluationRequestSchema>;
 
 export type { Brief };

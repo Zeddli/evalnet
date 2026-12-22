@@ -214,13 +214,17 @@ impl World {
 
     /// Open a case as the gateway with the standard seed commits.
     fn open_case(&self, tier: u32) -> u64 {
+        self.open_job("job-1", tier)
+    }
+
+    fn open_job(&self, job_id: &str, tier: u32) -> u64 {
         mint(&self.env, &self.token_id, &self.gateway, FEE);
         self.cm().open_case(
             &self.gateway,
             &JobRef {
                 chain: 4, // web2
                 contract: String::from_str(&self.env, "https://gw.example"),
-                job_id: String::from_str(&self.env, "job-1"),
+                job_id: String::from_str(&self.env, job_id),
             },
             &BytesN::from_array(&self.env, &[0x11; 32]),
             &BytesN::from_array(&self.env, &[0x22; 32]),
@@ -436,7 +440,7 @@ fn full_path_low_tier_cap_and_determinism() {
     // ("case","opened") event: (case_id, job_ref, tier). `events().all()`
     // covers the last invocation only, so open_case is invoked again
     // through the client right before the check.
-    let case_id2 = w.open_case(TIER_LOW);
+    let case_id2 = w.open_job("job-2", TIER_LOW);
     assert_eq!(case_id2, case_id + 1);
     assert!(w.env.events().all().events().contains(
         &CaseOpened {
@@ -444,7 +448,7 @@ fn full_path_low_tier_cap_and_determinism() {
             job_ref: JobRef {
                 chain: 4,
                 contract: String::from_str(&w.env, "https://gw.example"),
-                job_id: String::from_str(&w.env, "job-1"),
+                job_id: String::from_str(&w.env, "job-2"),
             },
             tier: TIER_LOW,
         }
@@ -554,6 +558,44 @@ fn seed_mismatch_rejected() {
         &BytesN::from_array(&w.env, &GATEWAY_SALT),
     );
     assert_eq!(w.get_case(case_id).phase, PHASE_BONDING);
+}
+
+/// A job gets one case. It may be opened again only after a cancellation,
+/// which is the one way a case ends without a verdict.
+#[test]
+fn a_job_cannot_be_evaluated_twice() {
+    let w = World::standard();
+    let job_ref = |job_id: &str| JobRef {
+        chain: 4,
+        contract: String::from_str(&w.env, "https://gw.example"),
+        job_id: String::from_str(&w.env, job_id),
+    };
+    let open = |job_id: &str| {
+        mint(&w.env, &w.token_id, &w.gateway, FEE);
+        w.cm().try_open_case(
+            &w.gateway,
+            &job_ref(job_id),
+            &BytesN::from_array(&w.env, &[0x11; 32]),
+            &BytesN::from_array(&w.env, &[0x22; 32]),
+            &TIER_LOW,
+            &FEE,
+            &sha256(&w.env, &BUYER_SALT),
+            &sha256(&w.env, &GATEWAY_SALT),
+        )
+    };
+    let first = open("twice").unwrap().unwrap();
+    assert_eq!(open("twice"), Err(Ok(Error::DuplicateJob)));
+    assert_eq!(balance(&w.env, &w.token_id, &w.case_manager_id), FEE);
+    open("another").unwrap().unwrap();
+
+    w.env
+        .ledger()
+        .set_sequence_number(w.get_case(first).deadlines.seed + 1);
+    assert_eq!(open("twice"), Err(Ok(Error::DuplicateJob))); // not cancelled yet
+    w.cm().cancel_if_seed_expired(&first);
+    let second = open("twice").unwrap().unwrap();
+    assert_ne!(second, first);
+    assert_eq!(open("twice"), Err(Ok(Error::DuplicateJob)));
 }
 
 /// Seed deadline passed with a salt missing → case Cancelled, fee refunded

@@ -35,7 +35,7 @@ export interface VerdictDeps {
 }
 
 /** The subset of the on-chain CaseView (IF-2) an attestation is built from. */
-interface ChainCase {
+export interface ChainCase {
   case_id: bigint;
   job_ref: { chain: number; contract: string; job_id: string };
   spec_hash: Uint8Array;
@@ -151,7 +151,10 @@ async function attest(deps: VerdictDeps, rec: CaseRecord, view: ChainCase) {
   return attestation;
 }
 
-async function readCase(deps: VerdictDeps, caseId: string): Promise<ChainCase> {
+export async function readCase(
+  deps: Pick<VerdictDeps, 'server' | 'passphrase' | 'caseManagerId'>,
+  caseId: string,
+): Promise<ChainCase> {
   return (await readContractFn({
     server: deps.server,
     networkPassphrase: deps.passphrase,

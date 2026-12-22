@@ -29,12 +29,13 @@ export interface CaseRecord {
   content_key_hex: string;
   /** Hex without 0x (24-byte secretbox nonce). */
   content_nonce_hex: string;
-  /** Hex without 0x. */
-  gateway_salt_hex: string;
+  /** Hex without 0x. Absent when the parties of a Stellar escrow job hold the salts. */
+  gateway_salt_hex?: string;
   /** Present only when the gateway generated the buyer salt on the buyer's behalf (IF-2 Web2). */
   buyer_salt_hex?: string;
   opened_ledger: number;
-  tx_hash: string;
+  /** open_case transaction; absent when the gateway did not open the case. */
+  tx_hash?: string;
   created_at: number;
   /** CaseManager the case was opened on; absent in records of older versions. */
   contract?: string;

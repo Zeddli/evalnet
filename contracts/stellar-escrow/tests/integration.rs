@@ -25,9 +25,9 @@ use evalnet_stellar_escrow::{
 use groth16_verifier::{Groth16Verifier, VerificationKey};
 use soroban_sdk::{
     crypto::bn254::{Bn254G1Affine, Bn254G2Affine},
-    testutils::{Address as _, Events as _, Ledger as _, MockAuth, MockAuthInvoke},
+    testutils::{Address as _, Events as _, Ledger as _, MockAuth, MockAuthInvoke, MuxedAddress as _},
     token::{Client as TokenClient, StellarAssetClient},
-    vec, Address, BytesN, Env, Event as _, IntoVal, String, Symbol,
+    vec, Address, BytesN, Env, Event as _, IntoVal, MuxedAddress, String, Symbol,
 };
 
 const BUDGET: i128 = 50_000_000; // 5 USDC (7 decimals)
@@ -251,7 +251,12 @@ impl World {
 
     fn fund(&self, job_id: u64) {
         self.escrow()
-            .fund(&job_id, &self.client, &sha256(&self.env, &BUYER_SALT));
+            .fund(&job_id, &self.client, self.deposit(job_id), &sha256(&self.env, &BUYER_SALT));
+    }
+
+    /// The job's W-address.
+    fn deposit(&self, job_id: u64) -> MuxedAddress {
+        MuxedAddress::new(self.escrow_id.clone(), job_id)
     }
 
     fn submit(&self, job_id: u64) -> u64 {
@@ -535,7 +540,7 @@ fn guards_reject_wrong_callers_and_phases() {
 
     // Unknown job id.
     assert_eq!(
-        w.escrow().try_fund(&99, &w.client, &buyer_commit),
+        w.escrow().try_fund(&99, &w.client, w.deposit(99), &buyer_commit),
         Err(Ok(EscrowError::JobNotFound))
     );
     assert_eq!(
@@ -552,7 +557,7 @@ fn guards_reject_wrong_callers_and_phases() {
 
     // Only the job's client can fund it.
     assert_eq!(
-        w.escrow().try_fund(&job_id, &stranger, &buyer_commit),
+        w.escrow().try_fund(&job_id, &stranger, w.deposit(job_id), &buyer_commit),
         Err(Ok(EscrowError::NotAuthorized))
     );
     // Only the job's provider can submit it.
@@ -571,7 +576,7 @@ fn guards_reject_wrong_callers_and_phases() {
     // Fund twice is WrongPhase.
     w.fund(job_id);
     assert_eq!(
-        w.escrow().try_fund(&job_id, &w.client, &buyer_commit),
+        w.escrow().try_fund(&job_id, &w.client, w.deposit(job_id), &buyer_commit),
         Err(Ok(EscrowError::WrongPhase))
     );
 
@@ -642,6 +647,32 @@ fn fees_per_tier_default_to_if6_and_are_admin_configurable() {
         balance(&w.env, &w.token_id, &w.client),
         w.client_initial - BUDGET - 7_000_000
     );
+}
+
+/// Deposits go to the job's own W-address and nowhere else, and the token's
+/// transfer events carry the job id.
+#[test]
+fn fund_deposits_at_the_jobs_own_address() {
+    let w = World::new();
+    w.create_job();
+    let job_id = w.create_job();
+    let commit = sha256(&w.env, &BUYER_SALT);
+    for wrong in [
+        w.deposit(job_id - 1),                               // another job
+        w.escrow_id.clone().into(),                          // no job
+        MuxedAddress::new(w.provider.clone(), job_id),       // another account
+    ] {
+        assert_eq!(
+            w.escrow().try_fund(&job_id, &w.client, &wrong, &commit),
+            Err(Ok(EscrowError::WrongDepositAddress))
+        );
+    }
+    assert_eq!(balance(&w.env, &w.token_id, &w.escrow_id), 0);
+
+    w.escrow().fund(&job_id, &w.client, w.deposit(job_id), &commit);
+    let events = std::format!("{:?}", w.env.events().all().filter_by_contract(&w.token_id));
+    assert_eq!(events.matches("to_muxed_id").count(), 2, "{events}");
+    assert_eq!(balance(&w.env, &w.token_id, &w.escrow_id), BUDGET + FEE);
 }
 
 /// A submit after `expired_at_ledger` is rejected.
@@ -719,24 +750,24 @@ fn strict_auth_flow_authorizes_escrow_fee_transfer() {
         invoke: &MockAuthInvoke {
             contract: &w.escrow_id,
             fn_name: "fund",
-            args: (job_id, w.client.clone(), buyer_commit.clone()).into_val(env),
+            args: (job_id, w.client.clone(), w.deposit(job_id), buyer_commit.clone()).into_val(env),
             sub_invokes: &[
                 MockAuthInvoke {
                     contract: &w.token_id,
                     fn_name: "transfer",
-                    args: (w.client.clone(), w.escrow_id.clone(), BUDGET).into_val(env),
+                    args: (w.client.clone(), w.deposit(job_id), BUDGET).into_val(env),
                     sub_invokes: &[],
                 },
                 MockAuthInvoke {
                     contract: &w.token_id,
                     fn_name: "transfer",
-                    args: (w.client.clone(), w.escrow_id.clone(), FEE).into_val(env),
+                    args: (w.client.clone(), w.deposit(job_id), FEE).into_val(env),
                     sub_invokes: &[],
                 },
             ],
         },
     }]);
-    w.escrow().fund(&job_id, &w.client, &buyer_commit);
+    w.escrow().fund(&job_id, &w.client, w.deposit(job_id), &buyer_commit);
     assert_eq!(balance(env, &w.token_id, &w.escrow_id), BUDGET + FEE);
 
     // submit: provider top-level auth only; the escrow's fee transfer out
