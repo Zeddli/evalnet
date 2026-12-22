@@ -36,6 +36,8 @@ interface CaseView {
   deadlines: { seed: number; bond: number; commit: number; reveal: number; claim: number };
   bond: bigint;
   fee: bigint;
+  approve: number;
+  reject: number;
   outcome: number;
   per_winner_payout: bigint;
 }
@@ -59,6 +61,8 @@ function caseViewFromNative(n: unknown): CaseView {
     deadlines: v.deadlines as CaseView['deadlines'],
     bond: BigInt(v.bond as bigint | string | number),
     fee: BigInt(v.fee as bigint | string | number),
+    approve: Number(v.approve),
+    reject: Number(v.reject),
     outcome: Number(v.outcome),
     // IF-2 CaseView.per_winner_payout: 0 until finalized; the claim proof's amount.
     per_winner_payout: BigInt(v.per_winner_payout as bigint | string | number),
@@ -131,7 +135,14 @@ async function processPhaseCase(
   }
 
   if (rec.status === 'revealed') {
-    if (caseView.phase === PHASE_REVEALING && currentLedger > caseView.deadlines.reveal) {
+    // The contract finalizes early once every member has revealed.
+    const allRevealed =
+      caseView.members.length > 0 &&
+      caseView.approve + caseView.reject === caseView.members.length;
+    if (
+      caseView.phase === PHASE_REVEALING &&
+      (allRevealed || currentLedger > caseView.deadlines.reveal)
+    ) {
       await finalize(rt, caseId);
     } else if (caseView.phase === PHASE_FINALIZED) {
       // Already finalized by someone else; move on.

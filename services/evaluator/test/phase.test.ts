@@ -388,3 +388,31 @@ describe('processPhases edge cases', () => {
     expect(ks.getCase(1n)!.note_secret).toBe(persisted);
   });
 });
+
+describe('early finalize', () => {
+  const finalizeCalls = async (approve: number): Promise<number> => {
+    const ks = await tmpKeystore();
+    await judgedRecord(ks);
+    ks.markCommitted(1n);
+    ks.markRevealed(1n);
+    await ks.save();
+    let calls = 0;
+    const view = await caseView(ks, { phase: 4, approve, reject: 0 });
+    const rt = await runtimeFor({
+      keystore: ks,
+      caseView: view,
+      ledger: 1, // before every deadline
+      submit: async (_contractId, fn) => {
+        if (fn === 'finalize') calls++;
+        return { txHash: 'h' };
+      },
+    });
+    await processPhases(rt);
+    return calls;
+  };
+
+  it('finalizes before the reveal deadline only when every member revealed', async () => {
+    expect(await finalizeCalls(1)).toBe(1);
+    expect(await finalizeCalls(0)).toBe(0);
+  });
+});
