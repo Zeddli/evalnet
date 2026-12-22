@@ -80,7 +80,6 @@ function chain(o: Chain = {}): VerdictDeps['server'] {
   const ev = (caseId: bigint, values: number[]) => ({
     ledger: 150,
     txHash: '1'.repeat(64),
-    inSuccessfulContractCall: true,
     value: xdr.ScVal.scvVec([
       nativeToScVal(caseId, { type: 'u64' }),
       ...values.map(u32),

@@ -397,6 +397,20 @@
       ],
       "private_withdrawal_tx": "3cb290610d8279fac597330df2152ffd3c99c6aeb1a0fe7b6e7eb3639131fb0e",
       "note": "First case paying into the PayoutPool; one of the four equal notes was withdrawn to a fresh account."
+    },
+    {
+      "case_id": "6383564",
+      "case_manager": "CCHNZTMQQGJLEQYNDYDJWRYROMJXR266TDSOPLPMQBR64ZSIWM4U7QUC",
+      "result": "PASS 4-0",
+      "open_tx": "6972a83b192fc6f453bee397411976fd7869b4d60d3e05f53d86648140910e58",
+      "finalize_tx": "8dbef4bc022777cc72cc22c626a65c70a6830c37b64da2fa8ff1dc04da7a17e9",
+      "claim_txs": [
+        "5acf5dcfe1500aa1ea778ba0b4d51470f186592ef99b810e9f083a42bc4caaca",
+        "87ad605fbdc74ba12888e10108c5be22967b807d520665501e06b46d9945b332",
+        "f9b8787cc2e5ed76ecccadf69f448f770ceb059469144e84ddd58699f09cbfc8",
+        "f1e65919e661a676538ad4c381394b3c1854cd6119bc069e8e9d771b10c471c3"
+      ],
+      "note": "Bought through the MCP server with x402; the gateway signed the IF-1 attestation and verify_attestation accepted it."
     }
   ],
   "payout-pool": {

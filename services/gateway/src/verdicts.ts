@@ -171,7 +171,7 @@ async function findVerdictEvent(
   for (;;) {
     for (const ev of page.events) {
       const data = scValToNative(ev.value) as [bigint, number, number, number, number];
-      if (String(data[0]) !== rec.case_id || !ev.inSuccessfulContractCall) continue;
+      if (String(data[0]) !== rec.case_id) continue;
       return { values: data.slice(1).map(Number), ledger: ev.ledger, txHash: ev.txHash };
     }
     // The RPC scans a bounded range per call; the cursor says how far it got.
