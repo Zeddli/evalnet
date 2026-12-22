@@ -48,6 +48,8 @@ export const envSchema = z
     BASE_EVALUATOR: evmAddress.optional(),
     /** Pays the gas of settlements; it has no other rights. */
     BASE_SETTLER_SK: signingKey.optional(),
+    /** "1" turns on the "Try a case" page, for callers on this machine only. */
+    TRY_SAMPLES: z.enum(['0', '1']).optional(),
     DATA_DIR: z.string().min(1),
     PORT: z.coerce.number().int().positive().default(8081),
   })

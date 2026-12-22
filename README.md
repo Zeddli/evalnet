@@ -21,6 +21,10 @@ Open http://localhost:8080. You get real testnet cases, each step linked to its 
 checker that compares a signed verdict with the contract on Stellar. Press **Flip the verdict and
 check** to see a forgery fail.
 
+With the gateway and judges running ([AGENTS.md](AGENTS.md)), the page also has **Try a case**: send a good or
+a bad delivery to the judges and watch the escrow pay or refund. The public demo leaves it out, because it
+spends test funds and model calls.
+
 ## Who it is for
 
 | You are | You use | You get |
@@ -48,13 +52,14 @@ check** to see a forgery fail.
 
 ## Live on testnet
 
-One full case per path. The dashboard links every step of all six recorded cases.
+One full case per path. The dashboard links every step of every recorded case.
 
 | Path | Case | Key transactions |
 |---|---|---|
 | Web, through MCP and x402 | 6383564, pass 4–0 | [open](https://stellar.expert/explorer/testnet/tx/6972a83b192fc6f453bee397411976fd7869b4d60d3e05f53d86648140910e58), [verdict](https://stellar.expert/explorer/testnet/tx/8dbef4bc022777cc72cc22c626a65c70a6830c37b64da2fa8ff1dc04da7a17e9) |
 | Base Sepolia, ERC-8183 | 6383565, pass 4–0 | [work submitted](https://sepolia.basescan.org/tx/0x99e4195ea0c4896979be43b2aa410ddd1e37a5e36e30149efd8883d1f9d18422), [verdict](https://stellar.expert/explorer/testnet/tx/f6df46164122295bba6dbe3abe1ac09e1f42db3d3073b89083b6793e7b6a5beb), [provider paid](https://sepolia.basescan.org/tx/0xfbb5228aff6452861be2bb01930fc7f23b2e43c62d0de48c5e9913d2b18c93ef) |
-| Stellar escrow | 6384315, pass 4–0 | [job created](https://stellar.expert/explorer/testnet/tx/bead8c57274ddc87a64159d9fd3218164fe98f505c2c7f0298471c32c3667636), [deposit](https://stellar.expert/explorer/testnet/tx/21dd7efcba15fbfe274cafa7f5be010269b8a3811d105e7b0755055784c430dd), [work submitted](https://stellar.expert/explorer/testnet/tx/44bc2683fba4f6d6651965ac8fa4a5133e64030ba019a1141cbfdd214f2d8d1c), [verdict](https://stellar.expert/explorer/testnet/tx/0e882172f972f09090f1f3c15a84048b997193172b0e8653e70e235e43b1290e), [provider paid](https://stellar.expert/explorer/testnet/tx/6cf002cfc6b1ae5c5295daaa84d4a8d0d5b43e47bfd59801d635df92e88e8acd) |
+| Stellar escrow, good work | 6384315, pass 4–0 | [job created](https://stellar.expert/explorer/testnet/tx/bead8c57274ddc87a64159d9fd3218164fe98f505c2c7f0298471c32c3667636), [deposit](https://stellar.expert/explorer/testnet/tx/21dd7efcba15fbfe274cafa7f5be010269b8a3811d105e7b0755055784c430dd), [work submitted](https://stellar.expert/explorer/testnet/tx/44bc2683fba4f6d6651965ac8fa4a5133e64030ba019a1141cbfdd214f2d8d1c), [verdict](https://stellar.expert/explorer/testnet/tx/0e882172f972f09090f1f3c15a84048b997193172b0e8653e70e235e43b1290e), [provider paid](https://stellar.expert/explorer/testnet/tx/6cf002cfc6b1ae5c5295daaa84d4a8d0d5b43e47bfd59801d635df92e88e8acd) |
+| Stellar escrow, bad work | 6384316, fail 0–4 | [deposit](https://stellar.expert/explorer/testnet/tx/514de69fb72d89ab4ef2f0eec1391be3c38983b9a067e727fcc53b16ae74e29e), [work submitted](https://stellar.expert/explorer/testnet/tx/d457d19dfb89837025c1da30ee527e9228f7777b5d0011830384fecee35542b2), [verdict](https://stellar.expert/explorer/testnet/tx/5fb8d13f4620f9efd0325d118955eae2d55373a732cc08c139a60a3fb8879397), [buyer refunded](https://stellar.expert/explorer/testnet/tx/4d427736c40abaedb3aaeb75f5d08f2ae169d43b1d08e5e56194d4979688704b) |
 | Private payout | 6383563, pass 4–0 | [withdrawal to a fresh account](https://stellar.expert/explorer/testnet/tx/3cb290610d8279fac597330df2152ffd3c99c6aeb1a0fe7b6e7eb3639131fb0e) |
 
 | Contract | Address |
@@ -69,8 +74,8 @@ One full case per path. The dashboard links every step of all six recorded cases
 
 Cases 0 to 6383565 ran on earlier CaseManager deployments. [deployments/](deployments) has every address and hash.
 
-**Not shown live yet:** all six cases passed. Failing, inconclusive and cancelled cases, and the
-refunds they cause, are covered by contract tests only. Only the 4-judge committee has run live.
+**Not shown live yet:** inconclusive and cancelled cases, and a refund on Base, are covered by contract
+tests only. Only the 4-judge committee has run live.
 
 ## What you have to trust
 

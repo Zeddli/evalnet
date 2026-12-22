@@ -55,6 +55,9 @@ for (const c of Object.values(history.cases)) {
     ...basescan('Settlement on Base', job?.['settle_tx']),
   ];
   if (links.length > 0) c.links = links;
+  // Sample jobs: the gateway keeps their links.
+  const shown = await get(`/v1/cases/${c.case_id}`);
+  if (shown?.['contract'] === c.contract) c.links ??= shown['links'] as typeof links | undefined;
 }
 saveHistory(RECORDED_CASES, history);
 for (const c of Object.values(history.cases)) {

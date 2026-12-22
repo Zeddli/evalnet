@@ -44,6 +44,8 @@ else
   unset BASE_SETTLER_SK
 fi
 PORT=8787
+TRY_SAMPLES=1
+export TRY_SAMPLES
 export CASE_MANAGER_ID REGISTRY_ID GATEWAY_SECRET PAY_TO DATA_DIR PORT
 
 (cd services/gateway && exec node --import tsx src/index.ts) >>"$RUN/gateway.log" 2>&1 &

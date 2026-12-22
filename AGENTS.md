@@ -34,7 +34,7 @@ their ids are read from `deployments/`.
 3. For each evaluator, copy `nodes/<x>.env.example` to `nodes/<x>.env`, then register it:
    `pnpm -C services/evaluator node:register` with that file loaded.
 4. `scripts/run-gateway.sh`, then `scripts/run-nodes.sh`. Both take `stop`. Logs are in `.run/`.
-5. Buy an evaluation: `pnpm -C services/gateway mcp:live` (web), `escrow:live` (Stellar) or `base:live` (Base).
+5. Open http://localhost:8787 and use **Try a case**, or buy an evaluation from the terminal: `pnpm -C services/gateway mcp:live` (web), `escrow:live [good|bad]` (Stellar) or `base:live` (Base).
 
 A case takes about three to ten minutes, depending on the models.
 

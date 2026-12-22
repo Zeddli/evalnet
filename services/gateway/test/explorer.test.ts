@@ -11,6 +11,7 @@ import { expect, it } from 'vitest';
 import { checkAttestation, explorerRouter, type VerifyDeps } from '../src/explorer.js';
 import { loadDeployments, RECORDED_CASES } from '../src/deployments.js';
 import { applyEvent, type HistoryData, loadHistory, readEvents, saveHistory } from '../src/history.js';
+import { TrialRunner } from '../src/trial.js';
 import type { ChainCase } from '../src/verdicts.js';
 
 const CONTRACT = StrKey.encodeContract(Buffer.alloc(32, 9));
@@ -158,4 +159,19 @@ it('every recorded attestation verifies with the published keys', async () => {
     expect(await checkAttestation(c.attestation, { keys, caseManagers })).toMatchObject({ valid: true });
     expect(c.attestation!.counts).toEqual({ approve: c.approve, reject: c.reject, abstain: c.abstain });
   }
+});
+
+it('runs one sample job at a time and frees the slot when it ends', async () => {
+  let finish = (): void => {};
+  const logged: string[] = [];
+  const runner = new TrialRunner(
+    () => new Promise((_, reject) => (finish = () => reject(new Error('no verdict')))),
+    (m) => logged.push(m),
+  );
+  const first = runner.start('good')!;
+  expect(runner.start('bad')).toBeUndefined();
+  finish();
+  await expect.poll(() => runner.get(first.id)?.status).toBe('failed');
+  expect(logged).toEqual(['sample job failed: no verdict']);
+  expect(runner.start('bad')).toBeDefined();
 });

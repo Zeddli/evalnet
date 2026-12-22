@@ -4,6 +4,7 @@ import request, { type Response } from 'supertest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { TrialRunner } from '../src/trial.js';
 import { buildGatewayApp, processEvaluation, type GatewayDeps, type EvaluationOutcome, type OpenedOutcomeBody } from '../src/app.js';
 import { signAttestation } from '@evalnet/attestation';
 import { JobRefused, type BaseGateway } from '../src/base.js';
@@ -724,5 +725,18 @@ describe('config safety', () => {
         config: { ...config, DATA_DIR: dir, PAY_TO: Keypair.random().publicKey() },
       }),
     ).toThrow(/PAY_TO must be the address derived from GATEWAY_SECRET/);
+  });
+});
+
+describe('sample jobs', () => {
+  it('are off by default, and take only known samples when on', async () => {
+    expect((await request(buildGatewayApp(deps)).get('/v1/samples')).status).toBe(404);
+    const app = buildGatewayApp({ ...deps, trials: new TrialRunner(() => new Promise(() => {}), () => {}) });
+    expect((await request(app).get('/v1/samples')).body.samples).toHaveLength(2);
+    expect((await request(app).post('/v1/samples').send({ sample: 'toString' })).status).toBe(400);
+    const started = await request(app).post('/v1/samples').send({ sample: 'bad' });
+    expect(started.status).toBe(202);
+    expect((await request(app).get(`/v1/samples/${started.body.id}`)).body.status).toBe('running');
+    expect((await request(app).post('/v1/samples').send({ sample: 'good' })).status).toBe(409);
   });
 });

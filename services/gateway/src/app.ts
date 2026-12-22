@@ -27,6 +27,7 @@ import { mountAttestations, VERIFY_BODY_LIMIT } from './attestations.js';
 import { JobRefused, type BaseGateway } from './base.js';
 import { explorerRouter, type ExplorerDeps, type VerifyDeps } from './explorer.js';
 import type { CaseHistory } from './history.js';
+import { SAMPLES, sampleList, type SampleName, type TrialRunner } from './trial.js';
 import { acceptContent, ContentRefused } from './content.js';
 import { JsonStore, type PendingOpenRecord } from './store.js';
 import { pinFile, pinJson } from './pinata.js';
@@ -74,6 +75,8 @@ export interface GatewayDeps {
   base?: BaseGateway;
   /** Dashboard, case histories and on-chain checks of attestations. */
   explorer?: Omit<ExplorerDeps, 'live'> & Pick<VerifyDeps, 'caseManagers' | 'readCase'>;
+  /** Sample jobs of the "Try a case" page; absent = off. */
+  trials?: TrialRunner;
   /** get_case on CaseManager (IF-2). */
   readCase?: (caseId: string) => Promise<ChainCase>;
   /** Injectable for unit tests; default = system DNS. */
@@ -306,6 +309,7 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
     caseManagers: deps.explorer?.caseManagers ?? [config.CASE_MANAGER_ID],
     readCase: deps.explorer?.readCase,
   });
+  if (deps.trials !== undefined) mountTrials(app, deps.trials);
   if (deps.explorer !== undefined) {
     app.use(explorerRouter({ ...deps.explorer, live: (c) => publicExtras(store, c) }));
   }
@@ -567,6 +571,33 @@ export function parseEvaluationRequest(body: unknown): ParsedEvaluation {
   }
 
   return { brief, deliverable, tier, buyer_seed_commit, job_ref, callback_url };
+}
+
+/** Sample jobs spend test funds and model calls, so only this machine may use them. */
+function mountTrials(app: Express, trials: TrialRunner): void {
+  app.use('/v1/samples', (req: Request, res: Response, next: NextFunction) => {
+    // The socket's own address: X-Forwarded-For is the caller's to choose.
+    if (/^(127\.|::1$|::ffff:127\.)/.test(req.socket.remoteAddress ?? '')) next();
+    else sendError(res, 'not_found', 'not found', 404);
+  });
+  app.get('/v1/samples', (_req: Request, res: Response) => {
+    res.json(sampleList());
+  });
+  app.post('/v1/samples', (req: Request, res: Response) => {
+    const sample = (req.body as { sample?: unknown } | undefined)?.sample;
+    if (typeof sample !== 'string' || !Object.hasOwn(SAMPLES, sample)) {
+      sendError(res, 'bad_request', 'unknown sample', 400);
+      return;
+    }
+    const trial = trials.start(sample as SampleName);
+    if (trial === undefined) sendError(res, 'bad_request', 'another sample is still running', 409);
+    else res.status(202).json(trial);
+  });
+  app.get('/v1/samples/:id', (req: Request, res: Response) => {
+    const trial = trials.get(String(req.params['id']));
+    if (trial === undefined) sendError(res, 'not_found', 'unknown sample job', 404);
+    else res.json(trial);
+  });
 }
 
 /** What the dashboard may show of a stored case. Records also hold secrets. */

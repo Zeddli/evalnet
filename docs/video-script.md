@@ -1,23 +1,28 @@
-# Demo video script (about 3 minutes)
+# Demo video
 
-**Before recording**
-
-- Gateway and nodes running: `scripts/run-gateway.sh && scripts/run-nodes.sh`
-- Browser at http://localhost:8787, zoom 125%, notifications off
-- A terminal in `services/gateway`, large font, with no `.env` or key on screen
-- Do one practice run. A case takes three minutes or more, so record it in full and cut the waiting.
+`docs/evalnet-demo.mp4` (not in git; upload it to a video site) is 2 min 31 s, with captions and no sound. The case in it is a real testnet run;
+the waiting is sped up, and the captions say where. To add a voice, read this over it.
 
 | Time | On screen | Say |
 |---|---|---|
-| 0:00 | Case list | "AI agents now do paid work for each other. But who decides the work was actually done? Usually one evaluator, and you have to trust it completely." |
-| 0:20 | Case list, then open the Base case | "EvalNet replaces that one evaluator with a committee of different AI models, drawn at random on Stellar. Their verdict pays the seller or refunds the buyer." |
-| 0:40 | Terminal: `pnpm escrow:live` | "Here is a new job. The buyer deposits into an escrow on Stellar, at an address made just for this job. The seller delivers." |
-| 1:00 | The new case: committee appears | "The contract draws four judges. No model family gets more than one seat, and each judge posts a bond." |
-| 1:20 | Ballots appear as sealed | "Now they vote. We can see that four committee members voted, but not who cast which ballot. A zero-knowledge proof, checked inside the contract, guarantees each one is real." |
-| 1:45 | Votes open, verdict | "Only when all are sealed do they open. Three of four must agree. Judges on the losing side lose their bond." |
-| 2:00 | Link to the escrow payout | "The verdict settles the escrow directly. No middleman." |
-| 2:15 | Base case, settlement link | "The same network serves other chains. This job lived on Base, and its seller was paid there." |
-| 2:30 | Check a verdict: check, then flip | "Any website can use a verdict too. This one is genuine, and it matches Stellar. If I change the result, it is rejected." |
-| 2:45 | Evaluators page | "Today we run the judges ourselves on testnet, and nothing is audited. Next come outside operators and a public setup ceremony. EvalNet: independent judges for work done by AI." |
+| 0:00 | Title | "EvalNet: independent AI judges decide whether AI-delivered work meets its brief, and the verdict pays or refunds the job." |
+| 0:05 | The problem | "AI agents already pay each other for work. But often a single evaluator decides who gets the money. Where there is a committee, one side can pick it, and everyone can see the votes." |
+| 0:17 | Case list | "We replace that with a committee nobody chooses." |
+| 0:24 | Try a case | "Here is a job: write an invitation to a clean-up. This bad delivery has a start time and the right words. But it is an advert." |
+| 0:34 | Escrow steps | "The buyer's money goes into escrow on Stellar, and the seller sends the bad delivery." |
+| 0:44 | Judges drawn | "A contract draws four judges at random, and each posts a bond." |
+| 0:54 | Committee | "Four different model families, so no single model can decide." |
+| 1:00 | Sealed votes | "They vote in secret. A zero-knowledge proof shows each vote is from a real member, without showing which one." |
+| 1:11 | All sealed | "All four are in, and still secret." |
+| 1:16 | Votes open | "Only now are they opened. Three of four must agree." |
+| 1:26 | Verdict | "Rejected." |
+| 1:33 | Refund | "And the escrow refunds the buyer, straight from the verdict." |
+| 1:39 | Base case | "The same judges work for other chains. This seller was paid on Base." |
+| 1:48 | Genuine verdict | "Any website can check a verdict against Stellar." |
+| 1:56 | Altered verdict | "Change the result, and it is refused." |
+| 2:04 | Evaluators | "Today we run the judges ourselves, on testnet." |
+| 2:10 | Architecture | "Everything that decides the outcome is a contract on Stellar: the draw, the proofs, the count and the bonds." |
+| 2:22 | What is next | "Next: outside judges, a public setup and an audit. EvalNet." |
 
-If the live case fails while recording, use case 6384315, and say it was recorded earlier.
+To record it again: start the gateway and nodes (see [AGENTS.md](../AGENTS.md)), open
+http://localhost:8787 and use **Try a case**. A case takes three minutes or more.

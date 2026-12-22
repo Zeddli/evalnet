@@ -10,3 +10,4 @@ dist/
 !circuits/keys/*.zkey
 .run/
 nodes/*.env
+docs/*.mp4

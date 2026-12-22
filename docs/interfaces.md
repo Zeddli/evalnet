@@ -301,6 +301,7 @@ REST
 | `POST /v1/attestations/verify` | Body IF-1 → `200 {valid: bool, reasons: [string], onchain: "match"\|"mismatch"\|"unavailable"\|"not_checked"}`. `valid` with `unavailable` means only the signatures were checked |
 | `GET /v1/info` | Public contracts, evaluators and attestation keys |
 | `GET /v1/cases` | `200 {cases: [...]}`, newest first, at most 200 |
+| `GET /v1/samples`, `POST /v1/samples` `{sample: "good"\|"bad"}`, `GET /v1/samples/:id` | "Try a case": runs a sample escrow job on testnet, one at a time, and reports its steps. Only with `TRY_SAMPLES=1`, and only for callers on the same machine |
 | `GET /v1/cases/:case_id` | Public history of one case from its events, with its attestation when there is one |
 
 Fees per tier (USDC base units, 7 decimals on Stellar): low `5000000` (0.5), medium `10000000` (1.0), high `15000000` (1.5).

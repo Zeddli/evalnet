@@ -11,6 +11,7 @@ import { buildGatewayApp, resumePendingOpens } from './app.js';
 import { JsonStore } from './store.js';
 import { RevealScheduler } from './revealer.js';
 import { StellarSubmitter } from './stellar.js';
+import { runTrial, TrialRunner } from './trial.js';
 import { pollVerdicts, readCase } from './verdicts.js';
 import { deliverWebhooks } from './webhook.js';
 import { EnvelopeWatcher, StellarRegistryReader } from './watcher.js';
@@ -78,6 +79,21 @@ const HISTORY = join(config.DATA_DIR, 'history.json');
 const history = loadHistory(RECORDED_CASES, HISTORY);
 const { caseManagers, info } = loadDeployments();
 
+const trials = new TrialRunner(async (trial) => {
+  await runTrial(trial, {
+    server: rpcServer,
+    escrow: info.contracts['stellar-escrow'] as string,
+    caseManager: config.CASE_MANAGER_ID,
+    gatewayUrl: `http://127.0.0.1:${config.PORT}`,
+  });
+  const c = history.cases[`${config.CASE_MANAGER_ID}/${trial.case_id}`];
+  if (c !== undefined) {
+    c.links = trial.steps.flatMap((s) =>
+      s.tx === undefined ? [] : [{ label: s.text, url: `https://stellar.expert/explorer/testnet/tx/${s.tx}` }],
+    );
+  }
+}, log);
+
 const app = buildGatewayApp({
   config,
   store,
@@ -85,9 +101,10 @@ const app = buildGatewayApp({
   scheduler,
   base,
   readCase: (caseId) => readCase(chain, caseId),
+  trials: config.TRY_SAMPLES === '1' ? trials : undefined,
   explorer: {
     history,
-    info,
+    info: { ...info, samples: config.TRY_SAMPLES === '1' },
     caseManagers,
     readCase: caseReader(rpcServer, config.STELLAR_NETWORK_PASSPHRASE),
   },

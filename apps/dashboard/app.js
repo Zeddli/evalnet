@@ -217,6 +217,60 @@ async function evaluatorsPage() {
   ];
 }
 
+const TRIAL_STATUS = {
+  running: ['Running', ''],
+  paid: ['Seller paid', 'pass'],
+  refunded: ['Buyer refunded', 'fail'],
+  failed: ['Stopped by an error', ''],
+};
+
+async function tryPage(id) {
+  if (id) {
+    const t = await api(`/v1/samples/${encodeURIComponent(id)}`);
+    const [text, cls] = TRIAL_STATUS[t.status];
+    return [
+      h('h1', null, t.sample === 'good' ? 'Trying a good delivery' : 'Trying a bad delivery'),
+      h('div', { class: 'panel verdict', role: 'status' },
+        h('span', { class: `tag ${cls}` }, text),
+        t.case_id
+          ? h('a', { href: `#/case/${encodeURIComponent(t.case_id)}` }, t.status === 'running' ? 'Watch the judges' : 'See the votes')
+          : undefined),
+      h('ol', { class: 'panel log' }, t.steps.map((s) =>
+        h('li', null, h('time', { datetime: s.at }, new Date(s.at).toLocaleTimeString('en-GB')),
+          s.tx ? tx(s.tx, s.text) : h('span', null, s.text)))),
+      t.status === 'running'
+        ? h('p', { class: 'muted' }, 'This runs on Stellar testnet and usually takes three to ten minutes.')
+        : h('p', null, h('a', { href: '#/try' }, 'Try another')),
+    ];
+  }
+  const { brief, samples } = await api('/v1/samples');
+  const error = h('p', { role: 'alert' });
+  const start = (name) => async (event) => {
+    event.target.disabled = true;
+    try {
+      const t = await api('/v1/samples', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ sample: name }),
+      });
+      location.hash = `#/try/${t.id}`;
+    } catch (e) {
+      error.textContent = `Could not start: ${e.message}.`;
+      event.target.disabled = false;
+    }
+  };
+  return [
+    h('h1', null, 'Try a case'),
+    h('p', { class: 'muted' }, 'A buyer puts 5 test XLM in escrow for the job below. Pick what the seller delivers, and the judges decide who gets the money.'),
+    h('h2', null, `The brief: ${brief.title}`),
+    h('ul', null, brief.criteria.map((c) => h('li', null, c))),
+    h('div', { class: 'samples' }, samples.map((s) =>
+      h('section', { class: 'panel' }, h('h2', null, s.label), h('p', null, s.work),
+        h('button', { type: 'button', click: start(s.name) }, 'Send to the judges')))),
+    error,
+  ];
+}
+
 const ONCHAIN = {
   match: 'The contract on Stellar holds the same verdict, votes and job.',
   mismatch: 'The contract on Stellar does not confirm this verdict.',
@@ -302,6 +356,7 @@ async function render(focus) {
   let content;
   try {
     if (page === 'case' && arg) content = await casePage(arg);
+    else if (page === 'try') content = await tryPage(arg);
     else if (page === 'evaluators') content = await evaluatorsPage();
     else if (page === 'check') content = await checkPage(arg);
     else content = await casesPage();
@@ -311,7 +366,7 @@ async function render(focus) {
   }
   if (mine !== shown) return; // the user has moved on
   main.replaceChildren(...content.flat(Infinity).filter(Boolean));
-  const current = { evaluators: '#/evaluators', check: '#/check' }[page] ?? '#/';
+  const current = { try: '#/try', evaluators: '#/evaluators', check: '#/check' }[page] ?? '#/';
   for (const a of document.querySelectorAll('nav a')) {
     if (a.getAttribute('href') === current) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
@@ -324,9 +379,10 @@ async function render(focus) {
 }
 addEventListener('hashchange', () => render(true));
 void render(false);
+info().then((i) => (document.getElementById('try-link').hidden = !i.samples)).catch(() => {});
 // Open cases move on; a finished page or a form being filled in stays put.
 setInterval(() => {
   if (document.hidden || location.hash.startsWith('#/check')) return;
   if (document.activeElement && main.contains(document.activeElement) && document.activeElement !== main) return;
   void render(false);
-}, 10_000);
+}, 5_000);
