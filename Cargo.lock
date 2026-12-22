@@ -837,6 +837,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "evalnet-payout-pool"
+version = "0.1.0"
+dependencies = [
+ "evalnet-shared",
+ "soroban-poseidon",
+ "soroban-sdk",
+]
+
+[[package]]
 name = "evalnet-registry"
 version = "0.1.0"
 dependencies = [

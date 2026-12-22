@@ -79,6 +79,7 @@ describe('familyFromOpenRouterModel', () => {
     expect(familyFromOpenRouterModel('nvidia/nemotron-3-ultra-550b-a55b:free')).toBe('nvidia');
     expect(familyFromOpenRouterModel('prime-intellect/intellect-4:free')).toBe('deepseek');
     expect(familyFromOpenRouterModel('recursive/flint-v1.1:free')).toBe('recursive');
+    expect(familyFromOpenRouterModel('liquid/lfm-3-1.7b:free')).toBe('liquid');
   });
 
   it('refuses router aliases and unknown vendors', () => {

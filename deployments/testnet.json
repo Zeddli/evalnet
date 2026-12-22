@@ -225,14 +225,6 @@
     "stake_xlm": 100,
     "nodes": [
       {
-        "name": "node-c",
-        "address": "GC753ML3SKW47DGCXKL4GSKBAHCTEBLX567IDDHFJBCGGEHPWEETVXWW",
-        "model": "z-ai/glm-5.3:free",
-        "declared_family": "zhipu",
-        "model_backend": "OpenRouter",
-        "register_tx": "e2c5192dadb0c0e38f9e3b47daaab7131abafbd661cfbec13b6f214adcfd0ff7"
-      },
-      {
         "name": "node-e",
         "address": "GBIJNGY44RO2H5JUWGZCDEIC3E2HQIR3RYWMK5QZ54CPNB3L3VJZIFKX",
         "model": "gemini-helium-low",
@@ -255,6 +247,14 @@
         "declared_family": "recursive",
         "model_backend": "OpenRouter",
         "register_tx": "a6ea06610be5b2bdb545071244c8d7d76b2ad14d5f6d41b29ca73296fdc6e8c4"
+      },
+      {
+        "name": "node-h",
+        "address": "GBI7J7KVSTLBKDXQFHGCWSUFS3LSPRM3D6ZPJNSR4R444EFOCMH7NRAQ",
+        "model": "liquid/lfm-3-1.7b:free",
+        "declared_family": "liquid",
+        "model_backend": "OpenRouter",
+        "register_tx": "f1d8b9da6668f7978a5884301fa14e734433c30ff16a9a84c34caa04b7363d6d"
       }
     ],
     "retired": [
@@ -284,6 +284,15 @@
         "model_backend": "CodeBuddy CLI",
         "register_tx": "1515ec347719344847ee23bc84c95ca8118e460e1becfd240e66ad366553b65d",
         "request_exit_tx": "8eba83af125c448f7a688f73ae8a77b50bd489f5a3bbb7bfb76b2b78d5d1482b"
+      },
+      {
+        "name": "node-c",
+        "address": "GC753ML3SKW47DGCXKL4GSKBAHCTEBLX567IDDHFJBCGGEHPWEETVXWW",
+        "model": "z-ai/glm-5.3:free",
+        "declared_family": "zhipu",
+        "model_backend": "OpenRouter",
+        "register_tx": "e2c5192dadb0c0e38f9e3b47daaab7131abafbd661cfbec13b6f214adcfd0ff7",
+        "request_exit_tx": "d37f937c2bba9ef6dc3ac428be71b121565c5316f53c8a27cca7cd3413f8ab00"
       }
     ]
   },
@@ -315,6 +324,36 @@
         "commit_ballot.node-g": "08585193e58e87d01ce3c51f42f0f28bcf4cb93ce8a64c9ee5782adf2515e5dc",
         "reveal_ballot.node-g": "9ddecc8f27ec6be9bb96c62b4f242a86a9d035ce88f4338bd7e7896bae228d3a",
         "claim.node-g": "3b5b25639ed8087858a4a8b3e28392efc50456c3edcb08e4b00919fc81e98179"
+      }
+    },
+    {
+      "case_id": 6383190,
+      "date": "2026-12-22",
+      "case_manager": "CDGAFL4DGQEG7ZE3KNGQO3J6AI5BRUSLI7M7G4UOASGTE6SRYIIPSL4B",
+      "outcome": "PASS",
+      "approve": 3,
+      "reject": 1,
+      "note": "no restarts; node-c's reject was a rate-limited model, not a verdict",
+      "fee_stroops": 5000000,
+      "per_winner_payout_stroops": 2666666,
+      "txs": {
+        "open_case": "bc3db2b07d08efbca796363b1b557ddd075bef6d76ac3a1148d5e8fa98e592c3",
+        "post_bond.node-c": "851e7cecc61bde11af2163cf17e3c7cccf67eb1643bf846f673dfc7e5e714f43",
+        "commit_ballot.node-c": "4e02291f89a0cee2d9cc532011202c9aed89743d81cbe81c54cf93e4581efec5",
+        "reveal_ballot.node-c": "2a587edf362e7514327e76eb088dc62a87ea466404c08b029b8e4b970ae8ede0",
+        "finalize": "0a504400e34d31bd3cce290fd531240b4cbd9eb3bb754c83b3adec300323e8a8",
+        "post_bond.node-e": "f43be8a4e134436a2916dca1db030f768a472949da7ebaeb938a7b26a69bc532",
+        "commit_ballot.node-e": "2a7895e588a37dd27d1812fc7906cfa79f20a36c9af9b26d22c6d57e1eab3dcf",
+        "reveal_ballot.node-e": "7fa21869a027e7c75b0f9f187093721241230f536e9bab0d8fbbb7ffdd556f71",
+        "claim.node-e": "7ccdef6380d22c3430fc7680da3388d3040b9ed4b6ccf3bfc94457772f9e8697",
+        "post_bond.node-f": "241adfdadc6cd19c0621b47339a75c82338e833f612aa7cfc5fbc2c59bf83458",
+        "commit_ballot.node-f": "87c3399164360798b6db9f466abe590591674c189120131164f8b4e6a3175dc3",
+        "reveal_ballot.node-f": "07e343b86945a9d2389bd0d0e06025e6e66f84e69f08fb70a3e9cf909fc95863",
+        "claim.node-f": "389370b38221d35cbf1cc7df4df00cc08494ea3596c7628a4ce511f4dc6d388d",
+        "post_bond.node-g": "d3b932c567281cf986bc6949e278b73d3c943466d71494bf458581aa8e21db55",
+        "commit_ballot.node-g": "99867824995214e0db49275613ab2c91ccea850ef3367ce2931ce9057eb50272",
+        "reveal_ballot.node-g": "d008d80881f72ec5ef24a9964bbfa6bc2b62659e7865fed3815ca8300f391c4d",
+        "claim.node-g": "69673ee3f54bb988b08275c49812204a1ce61e1d77b75b303a93c21cdb4dbd55"
       }
     }
   ]

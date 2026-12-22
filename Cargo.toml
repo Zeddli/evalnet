@@ -7,6 +7,7 @@ members = [
     "contracts/registry",
     "contracts/case-manager",
     "contracts/stellar-escrow",
+    "contracts/payout-pool",
 ]
 
 [workspace.dependencies]

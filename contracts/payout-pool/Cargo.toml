@@ -1,0 +1,21 @@
+[package]
+name = "evalnet-payout-pool"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Cross-contract verifier calls use a local #[contractclient] trait instead of
+# linking groth16-verifier directly, avoiding #[no_mangle] constructor collisions.
+soroban-sdk = { workspace = true }
+evalnet-shared = { path = "../shared" }
+soroban-poseidon = "30.0.0"
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }
+
+[features]
+testutils = ["soroban-sdk/testutils"]

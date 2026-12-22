@@ -35,6 +35,7 @@ const FAMILY_BY_VENDOR: ReadonlyMap<string, string> = new Map([
   // INTELLECT-4 is post-trained from a DeepSeek base: lineage decides the family.
   ['prime-intellect', 'deepseek'],
   ['recursive', 'recursive'],
+  ['liquid', 'liquid'],
   ['google', 'google'],
   ['deepseek', 'deepseek'],
   ['moonshotai', 'moonshot'],
