@@ -8,7 +8,7 @@ Items marked **TBC(T1-H1)** are confirmed or corrected by the ZK spike and then 
 | Thing | Encoding |
 |---|---|
 | 32-byte hash / field element in JSON | `0x` + 64 lowercase hex chars |
-| `case_id` | u64. JSON: decimal **string** (no float loss). Soroban: `u64`. EVM: `uint64`. Circuit: field element `case_id` (< 2^64, so always canonical) |
+| `case_id` | u64. JSON: decimal **string** (no float loss). Soroban: `u64`. EVM: `uint64`. Circuit: field element `case_id` (< 2^64, so always canonical). CaseManager numbers cases from its deployment ledger, so ids (and the nullifiers derived from them) are not reused by a later deployment |
 | Amounts | i128 in token base units. JSON: decimal string |
 | Field element bytes | 32 bytes big-endian, must be `< r` (BN254 scalar modulus). Non-canonical inputs are rejected, never reduced |
 | Booleans in circuits | `0` / `1` field elements |

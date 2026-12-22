@@ -25,7 +25,7 @@ use evalnet_shared::{
 use groth16_verifier::{Groth16Verifier, Groth16VerifierClient, VerificationKey};
 use soroban_sdk::{
     crypto::bn254::{Bn254G1Affine, Bn254G2Affine},
-    testutils::{Address as _, Events as _, Ledger as _},
+    testutils::{storage::Persistent as _, Address as _, Events as _, Ledger as _},
     token::{Client as TokenClient, StellarAssetClient},
     vec, Address, Bytes, BytesN, Env, Event as _, String, Symbol, Vec,
 };
@@ -1027,6 +1027,45 @@ fn deadline_error_on_bond() {
         w.cm().try_close_bonding(&case_id),
         Err(Ok(Error::DeadlineNotReached))
     );
+}
+
+/// Two deployments must not share case ids: nullifiers and ballot proofs
+/// bind the case id but not the contract, so ids start at the deploy ledger.
+#[test]
+fn case_ids_start_at_the_deployment_ledger() {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().set_sequence_number(6_383_000);
+    let a = Address::generate(&env);
+    let id = env.register(CaseManager, (&a, &a, &a, &a, &a, &a, &a, BOND));
+    assert_eq!(
+        CaseManagerClient::new(&env, &id).get_next_case_id(),
+        6_383_000
+    );
+}
+
+/// Rent is over 99% of the fee of a call that creates a record, and the
+/// relayer's daily fee budget pays it. On a network with testnet's ~7-day
+/// minimum TTL a new case must not buy any extra rent, and it must still
+/// outlive its own claim window.
+#[test]
+fn case_record_buys_no_extra_rent() {
+    const MIN_PERSISTENT_TTL: u32 = 120_960; // testnet state_archival setting
+    let w = World::standard();
+    w.env
+        .ledger()
+        .set_min_persistent_entry_ttl(MIN_PERSISTENT_TTL);
+    let case_id = w.open_case(TIER_LOW);
+    let ttl = w.env.as_contract(&w.case_manager_id, || {
+        // `DataKey::Case(id)` as the host encodes it.
+        w.env
+            .storage()
+            .persistent()
+            .get_ttl(&(Symbol::new(&w.env, "Case"), case_id))
+    });
+    assert!(ttl < MIN_PERSISTENT_TTL, "extended past the minimum: {ttl}");
+    let now = w.env.ledger().sequence();
+    assert!(now + ttl > w.get_case(case_id).deadlines.claim);
 }
 
 /// TTL survival: the demo must outlive testnet archival windows. With

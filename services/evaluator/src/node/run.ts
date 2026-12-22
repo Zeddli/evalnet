@@ -266,10 +266,18 @@ export async function processCase(rt: NodeRuntime, caseId: bigint): Promise<Proc
       now: rt.now?.() ?? Math.floor(Date.now() / 1000),
     }, { llmSamples: rt.config.EVALNET_LLM_SAMPLES });
     vote = output.vote === 1 ? 1 : 0;
-    const failed = output.per_criterion.filter((c) => !c.pass).map((c) => c.id);
+    // Say why, but keep the evidence itself out of the log: it can quote the
+    // confidential deliverable. An evaluator error is ours, so it is shown.
+    const failed = output.per_criterion
+      .filter((c) => !c.pass)
+      .map((c) =>
+        c.evidence.startsWith('evaluator error:')
+          ? `${c.id}: no verdict, ${JSON.stringify(redact(c.evidence, rt.secrets).slice(0, 200))}`
+          : `${c.id}: criterion not met`,
+      );
     log(
       `case ${caseId}: judged vote ${vote}` +
-        (failed.length > 0 ? ` (failed: ${failed.join(', ')})` : ' (all criteria pass)'),
+        (failed.length > 0 ? ` (${failed.join('; ')})` : ' (all criteria pass)'),
     );
   } catch (e) {
     const err = redact((e as Error).message, rt.secrets);

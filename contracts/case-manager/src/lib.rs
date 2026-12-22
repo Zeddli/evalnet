@@ -55,9 +55,9 @@
 //! size-capped, so it holds ONLY configuration (admin, registry, verifier,
 //! fee token, gateway, escrow, treasury, bond amount, next_case_id). Case
 //! state lives in persistent storage under `DataKey::Case(id)`. Instance
-//! (+ code) and persistent TTLs are extended to ~30 days whenever they
-//! fall below ~7 days, so entries survive testnet state archival between
-//! demo calls.
+//! (+ code) TTLs are extended to ~30 days whenever they fall below ~7
+//! days, so the contract survives testnet state archival between demo
+//! calls. Per-case records keep only ~7 days: rent dominates their fees.
 
 extern crate alloc;
 
@@ -73,10 +73,20 @@ use soroban_sdk::{
     vec, Address, Bytes, BytesN, Env, IntoVal, Symbol, TryFromVal, Val, Vec, U256,
 };
 
-/// TTL policy (5 s ledgers): extend to ~30 days whenever the remaining
-/// TTL falls below ~7 days. Threshold must be <= extend-to (host rule).
+/// Instance (+ code) TTL policy (5 s ledgers): extend to ~30 days whenever
+/// the remaining TTL falls below ~7 days. Threshold must be <= extend-to
+/// (host rule).
 const TTL_THRESHOLD_LEDGERS: u32 = 120_960;
 const TTL_EXTEND_TO_LEDGERS: u32 = 518_400;
+
+/// Per-case records: a case lives about one day (claim window 17,280
+/// ledgers), and rent is over 99% of the fee of every call that creates a
+/// record. ~7 days is the network's minimum for a new persistent entry, so
+/// a fresh record pays no extension; one that drops below ~2 days is
+/// extended back to ~7. An archived persistent entry can be restored, so a
+/// late `finalize` or `sweep_unclaimed` never loses funds.
+const CASE_TTL_THRESHOLD_LEDGERS: u32 = 34_560;
+const CASE_TTL_EXTEND_TO_LEDGERS: u32 = 120_960;
 
 /// Busy-counter deltas passed to the registry (same values as the
 /// registry crate's constants; duplicated here because the contract does
@@ -316,7 +326,10 @@ impl CaseManager {
         cfg_set(&e, &DataKey::Escrow, &escrow);
         cfg_set(&e, &DataKey::Treasury, &treasury);
         cfg_set(&e, &DataKey::BondAmount, &bond_amount);
-        cfg_set(&e, &DataKey::NextCaseId, &0u64);
+        // Number cases from the deployment ledger, not from 0: a nullifier is
+        // Poseidon(sk, case_id), so a reused id would let an old ballot proof
+        // be replayed into a new deployment that draws the same committee.
+        cfg_set(&e, &DataKey::NextCaseId, &u64::from(e.ledger().sequence()));
         extend_instance_ttl(&e);
     }
 
@@ -1398,13 +1411,15 @@ fn extend_instance_ttl(e: &Env) {
         .extend_ttl(TTL_THRESHOLD_LEDGERS, TTL_EXTEND_TO_LEDGERS);
 }
 
-/// Extend a persistent entry's TTL to ~30 days whenever it falls below
-/// ~7 days. The key must exist (just written or successfully read): the
+/// Extend a per-case entry's TTL to ~7 days whenever it falls below
+/// ~2 days. The key must exist (just written or successfully read): the
 /// host rejects extending missing entries.
 fn extend_data_ttl(e: &Env, key: &DataKey) {
-    e.storage()
-        .persistent()
-        .extend_ttl(key, TTL_THRESHOLD_LEDGERS, TTL_EXTEND_TO_LEDGERS);
+    e.storage().persistent().extend_ttl(
+        key,
+        CASE_TTL_THRESHOLD_LEDGERS,
+        CASE_TTL_EXTEND_TO_LEDGERS,
+    );
 }
 
 #[cfg(any(test, feature = "testutils"))]

@@ -204,6 +204,44 @@ describe('processCase', () => {
     expect(ks.getCase(1n)?.vote).toBe(0);
   });
 
+  it('logs whether a reject is a real verdict or a judge that never answered', async () => {
+    const logged = async (complete: () => Promise<string>): Promise<string> => {
+      const ks = await tmpKeystore();
+      const brief: typeof testBrief = {
+        ...testBrief,
+        criteria: [{ id: 'c1', text: 'Answers the question', must: true, check: 'llm' }],
+      };
+      const { envelope, ciphertext } = sealEnvelope(
+        { ...CONTENT, brief },
+        { [OPERATOR]: ks.x25519Pk },
+      );
+      envelope.ciphertext_cid = 'bafywhy';
+      const get = fakeGet({
+        '/v1/cases/1/envelope': { body: envelope },
+        '/ipfs/bafywhy': { bytes: ciphertext },
+      });
+      await ks.upsertSelected(1n, [OPERATOR], '0x' + 'aa'.repeat(32), OPERATOR);
+      const rt = await runtimeFor({
+        keystore: ks,
+        fetchImpl: get,
+        adapter: { family: 'test', id: 'test-model', complete },
+        caseView: caseView(envelope.spec_hash, envelope.deliverable_hash),
+      });
+      const lines: string[] = [];
+      const res = await processCase({ ...rt, log: (m: string) => void lines.push(m) }, 1n);
+      expect(res).toMatchObject({ outcome: 'judged', vote: 0 });
+      return lines.join('\n');
+    };
+    const said = await logged(async () => '{"pass":false,"evidence":"SECRET-QUOTE"}');
+    expect(said).toContain('criterion not met');
+    expect(said).not.toContain('SECRET-QUOTE');
+    const silent = await logged(async () => {
+      throw new Error('429 upstream');
+    });
+    expect(silent).toContain('no verdict');
+    expect(silent).toContain('429 upstream');
+  });
+
   it('is restart-safe: an already-bonded case continues at the judge stage', async () => {
     const ks = await tmpKeystore();
     const { envelope, ciphertext } = sealEnvelope(CONTENT, { [OPERATOR]: ks.x25519Pk });
