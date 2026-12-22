@@ -11,7 +11,8 @@
     "lint": "eslint .",
     "record": "tsx scripts/record.ts",
     "node:register": "tsx src/node/register.ts",
-    "node:run": "tsx src/node/run.ts"
+    "node:run": "tsx src/node/run.ts",
+    "node:withdraw": "tsx src/node/withdraw.ts"
   },
   "dependencies": {
     "@evalnet/zk": "workspace:*",

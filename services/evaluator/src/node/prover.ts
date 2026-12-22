@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 import {
   buildBallotWitness,
   buildClaimWitness,
+  buildWithdrawWitness,
   toFieldBytes,
   type SorobanProof,
   type Hex,
@@ -20,7 +21,7 @@ import {
 const WORKER_TIMEOUT_MS = 120_000;
 
 export interface ProveRequest {
-  circuit: 'ballot' | 'claim';
+  circuit: 'ballot' | 'claim' | 'withdraw';
   input: Record<string, unknown>;
 }
 
@@ -102,7 +103,15 @@ export function createWitnessFakeProver(proof: SorobanProof): Prover {
               idCommits: (i['idCommits'] as string[]).map((c) => BigInt(c)),
               memberIndex: Number(i['memberIndex']),
             })
-          : await buildClaimWitness({
+          : req.circuit === 'withdraw'
+            ? await buildWithdrawWitness({
+                noteSecret: BigInt(i['noteSecret'] as string),
+                ballotNullifier: BigInt(i['ballotNullifier'] as string),
+                amount: BigInt(i['amount'] as string),
+                recipient: BigInt(i['recipient'] as string),
+                leaves: (i['leaves'] as string[]).map((c) => BigInt(c)),
+              })
+            : await buildClaimWitness({
               caseId: BigInt(i['caseId'] as string),
               sk: BigInt(i['sk'] as string),
               noteSecret: BigInt(i['noteSecret'] as string),

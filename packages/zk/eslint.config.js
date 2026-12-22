@@ -9,7 +9,7 @@ export default tseslint.config(
     // Plain-node scripts (they run outside tsx: snarkjs workers deadlock under it).
     files: ['scripts/**/*.mjs'],
     languageOptions: {
-      globals: { process: 'readonly', Buffer: 'readonly', console: 'readonly' },
+      globals: { URL: 'readonly', process: 'readonly', Buffer: 'readonly', console: 'readonly' },
     },
   },
 );

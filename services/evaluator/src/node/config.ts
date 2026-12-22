@@ -19,6 +19,8 @@ const rawConfigSchema = z.object({
   CASE_MANAGER_ID: CONTRACT_ID,
   /** EvaluatorRegistry contract instance (needed by commit phase + register). */
   REGISTRY_ID: CONTRACT_ID,
+  /** PayoutPool contract instance; only node:withdraw needs it. */
+  PAYOUT_POOL_ID: CONTRACT_ID.optional(),
   /** Gateway serving GET /v1/cases/:case_id/envelope (IF-6). */
   GATEWAY_URL: z.url(),
   /** IPFS HTTP gateway the ciphertext_cid is resolved against. */

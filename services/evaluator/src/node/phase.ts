@@ -462,14 +462,14 @@ async function proveClaim(
 }
 
 /** Refuse to submit a proof whose public inputs are not the ones we expect. */
-function assertPublicInputs(circuit: string, got: readonly Hex[], want: readonly Hex[]): void {
+export function assertPublicInputs(circuit: string, got: readonly Hex[], want: readonly Hex[]): void {
   const norm = (h: Hex): string => h.toLowerCase();
   if (got.length !== want.length || got.some((g, i) => norm(g) !== norm(want[i]!))) {
     throw new Error(`${circuit} proof public inputs do not match the expected values`);
   }
 }
 
-function proofToScVal(proof: SorobanProof): xdr.ScVal {
+export function proofToScVal(proof: SorobanProof): xdr.ScVal {
   return nativeToScVal(
     {
       a: Buffer.from(proof.a.slice(2), 'hex'),
