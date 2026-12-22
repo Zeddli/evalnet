@@ -1,8 +1,12 @@
+import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { hexToBytes } from '@evalnet/evaluator';
 import { rpc } from '@stellar/stellar-sdk';
 import { loadConfig, loadEnvFile } from './config.js';
 import { createBaseGateway, settleJobs } from './base.js';
+import { loadDeployments, RECORDED_CASES } from './deployments.js';
+import { caseReader } from './explorer.js';
+import { loadHistory, readEvents, saveHistory } from './history.js';
 import { buildGatewayApp, resumePendingOpens } from './app.js';
 import { JsonStore } from './store.js';
 import { RevealScheduler } from './revealer.js';
@@ -70,6 +74,10 @@ const chain = {
   passphrase: config.STELLAR_NETWORK_PASSPHRASE,
   caseManagerId: config.CASE_MANAGER_ID,
 };
+const HISTORY = join(config.DATA_DIR, 'history.json');
+const history = loadHistory(RECORDED_CASES, HISTORY);
+const { caseManagers, info } = loadDeployments();
+
 const app = buildGatewayApp({
   config,
   store,
@@ -77,6 +85,12 @@ const app = buildGatewayApp({
   scheduler,
   base,
   readCase: (caseId) => readCase(chain, caseId),
+  explorer: {
+    history,
+    info,
+    caseManagers,
+    readCase: caseReader(rpcServer, config.STELLAR_NETWORK_PASSPHRASE),
+  },
 });
 
 const server = app.listen(config.PORT, () => {
@@ -93,6 +107,10 @@ const server = app.listen(config.PORT, () => {
       log,
     }),
   );
+  void every5s(async () => {
+    await readEvents(history, rpcServer, config.CASE_MANAGER_ID);
+    saveHistory(HISTORY, history);
+  });
   if (base !== undefined) void every5s(() => settleJobs({ store, base, log }));
   void every5s(() =>
     deliverWebhooks({ store, ed25519Seed: hexToBytes(config.RELAYER_ED25519_SK), log }),

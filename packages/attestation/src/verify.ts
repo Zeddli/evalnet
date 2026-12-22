@@ -11,14 +11,6 @@ export interface VerifyOptions {
   ed25519Pk: string;
   /** Configured trusted secp256k1 EVM address (0x hex). Required. */
   secp256k1Addr: string;
-  /**
-   * TODO(T5): optional Stellar RPC URL. When set, verification additionally
-   * checks the ("case","verdict") event of stellar.contract for case_id at
-   * stellar.ledger against outcome/counts, and the case's
-   * spec_hash/deliverable_hash/job_ref/tier from get_case (IF-1).
-   * Not implemented in T0.
-   */
-  rpc?: string;
 }
 
 export interface VerifyResult {
@@ -36,13 +28,10 @@ function evmAddressFromUncompressedPub(pub: Uint8Array): string {
  * valid; the embedded keys equal the configured ones; the ed25519 signature
  * verifies under the configured key (strict RFC 8032, zip215: false, matching
  * Solana's Ed25519 program); the recovered secp256k1 address equals the
- * configured one; the secp256k1 signature is low-s with v in {27,28}. An
- * `rpc` option (T5, on-chain checks) is not implemented yet and throws.
+ * configured one; the secp256k1 signature is low-s with v in {27,28}.
+ * It reads no chain: the gateway compares the verdict with the contract.
  */
 export function verifyAttestation(att: unknown, opts: VerifyOptions): VerifyResult {
-  if (opts.rpc !== undefined) {
-    throw new Error('not implemented');
-  }
   const reasons: string[] = [];
 
   const parsed = AttestationSchema.safeParse(att);

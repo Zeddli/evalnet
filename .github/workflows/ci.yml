@@ -24,6 +24,7 @@ jobs:
               - 'packages/**'
               - 'services/**'
               - 'apps/**'
+              - 'deployments/**'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'
               - 'tsconfig.base.json'
@@ -105,7 +106,7 @@ jobs:
           stellar --version
       - name: Build every contract crate to wasm
         run: |
-          for package in evalnet-registry groth16-verifier evalnet-case-manager evalnet-stellar-escrow; do
+          for package in evalnet-registry groth16-verifier evalnet-payout-pool evalnet-case-manager evalnet-stellar-escrow; do
             stellar contract build --locked --package "$package"
           done
 

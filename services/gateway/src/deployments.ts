@@ -1,0 +1,48 @@
+/** Public facts from deployments/*.json, for the dashboard and the checker. */
+import { existsSync, readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { TrustedKeys } from './explorer.js';
+
+const file = (name: string): string =>
+  fileURLToPath(new URL(`../../../deployments/${name}`, import.meta.url));
+const read = (name: string) => JSON.parse(readFileSync(file(name), 'utf8')) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export const RECORDED_CASES = file('cases.json');
+
+export function loadDeployments() {
+  const d = read('testnet.json');
+  const base = existsSync(file('base-sepolia.json')) ? read('base-sepolia.json') : undefined;
+  const names = ['registry', 'case-manager', 'groth16-verifier', 'payout-pool', 'stellar-escrow'];
+  const node = (n: Record<string, string>, retired: boolean) => ({
+    name: n['name'],
+    address: n['address'],
+    model: n['model'],
+    family: n['declared_family'],
+    retired,
+  });
+  return {
+    keys: d['attestation_keys'] as TrustedKeys,
+    /** Every CaseManager we ever ran, the current one first. */
+    caseManagers: [
+      d['case-manager'].contract_id as string,
+      ...(d['live_cases'] as { case_manager: string }[]).map((c) => c.case_manager),
+    ].filter((id, i, all) => all.indexOf(id) === i),
+    info: {
+      network: 'testnet',
+      attestation_keys: d['attestation_keys'],
+      contracts: Object.fromEntries(names.map((n) => [n, d[n]?.contract_id])),
+      ...(base === undefined
+        ? {}
+        : {
+            base: {
+              commerce: base['commerce'].address,
+              evaluator: base['evaluator'].address,
+            },
+          }),
+      evaluators: [
+        ...d['evaluator_nodes'].nodes.map((n: Record<string, string>) => node(n, false)),
+        ...d['evaluator_nodes'].retired.map((n: Record<string, string>) => node(n, true)),
+      ],
+    },
+  };
+}

@@ -373,8 +373,4 @@ describe('sign + verify', () => {
     expect(result.valid).toBe(false);
     expect(result.reasons.some((r) => r.startsWith('schema:'))).toBe(true);
   });
-
-  it('throws on the T5 rpc option (not implemented)', () => {
-    expect(() => verifyAttestation(PASS, { ...TEST_TRUSTED_KEYS, rpc: 'https://rpc.example' })).toThrow('not implemented');
-  });
 });

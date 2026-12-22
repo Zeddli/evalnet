@@ -82,7 +82,7 @@ Fields not in the EVM digest (`stellar.network`, `stellar.contract`) are fixed p
 
 **Consistency rules** (part of the schema): `approve + reject + abstain == n(tier)`; `outcome == PASS` iff `approve ≥ 2f+1`, `FAIL` iff `reject ≥ 2f+1`, else `INCONCLUSIVE`.
 
-**`verify-attestation`** (packages/attestation) accepts iff: schema valid; both signatures valid for the **configured trusted keys** (the keys embedded in `sig` are informational only and must equal the configured ones; verifying without configured keys is an error); and (when an RPC URL is given) the `("case","verdict")` event of `stellar.contract` for `case_id` at `stellar.ledger` matches `outcome` and `counts`, and the case's `spec_hash`/`deliverable_hash`/`job_ref`/`tier` from `get_case` match.
+**`verify-attestation`** (packages/attestation) accepts iff: schema valid; both signatures valid for the **configured trusted keys** (the keys embedded in `sig` are informational only and must equal the configured ones; verifying without configured keys is an error); and (when checked through the gateway or `pnpm demo`) `stellar.contract` is a known CaseManager whose `get_case` matches `outcome`, `counts.approve` and `counts.reject`, and the case's `spec_hash`/`deliverable_hash`/`job_ref`/`tier` match.
 
 ---
 
@@ -298,7 +298,10 @@ REST
 | `POST /v1/cases/:case_id/content` | Body `{brief, deliverable}`, free. Stellar escrow jobs only (see below) → `200 {case_id, status:"accepted"}` |
 | `GET /v1/cases/:case_id/envelope` | `200 IF-4` (members only see their wrapped key work) |
 | `GET /v1/attestation/keys` | `200 {ed25519_pk, secp256k1_addr}` |
-| `POST /v1/attestations/verify` | Body IF-1 → `200 {valid: bool, reasons: [string]}` |
+| `POST /v1/attestations/verify` | Body IF-1 → `200 {valid: bool, reasons: [string], onchain: "match"\|"mismatch"\|"unavailable"\|"not_checked"}`. `valid` with `unavailable` means only the signatures were checked |
+| `GET /v1/info` | Public contracts, evaluators and attestation keys |
+| `GET /v1/cases` | `200 {cases: [...]}`, newest first, at most 200 |
+| `GET /v1/cases/:case_id` | Public history of one case from its events, with its attestation when there is one |
 
 Fees per tier (USDC base units, 7 decimals on Stellar): low `5000000` (0.5), medium `10000000` (1.0), high `15000000` (1.5).
 
@@ -327,4 +330,4 @@ MCP tools (stdio and streamable HTTP)
 |---|---|---|
 | `request_evaluation` | `{brief, deliverable?, deliverable_url?, tier?}` (payment through the server's configured x402 wallet) | `{case_id, status}` |
 | `get_verdict` | `{case_id}` | `{phase, outcome?, counts?, attestation?}` |
-| `verify_attestation` | `{attestation}` | `{valid, reasons}` |
+| `verify_attestation` | `{attestation}` | `{valid, reasons, onchain}` |

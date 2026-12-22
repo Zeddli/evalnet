@@ -668,7 +668,11 @@ describe('verdict routes', () => {
     expect((await request(app).get('/v1/attestation/keys')).body).toEqual({ ed25519_pk, secp256k1_addr });
 
     const verify = (body: object) => request(app).post('/v1/attestations/verify').send(body);
-    expect((await verify(att)).body).toEqual({ valid: true, reasons: [] });
+    expect((await verify(att)).body).toEqual({
+      valid: true,
+      reasons: [],
+      onchain: 'not_checked',
+    });
     expect((await verify({ ...att, issued_at: 2 })).body.valid).toBe(false);
     expect((await verify({})).status).toBe(200);
     expect((await verify({ x: 'x'.repeat(40_000) })).status).toBe(413);

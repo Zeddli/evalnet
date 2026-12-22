@@ -21,9 +21,12 @@ import {
   type TierName,
   type EvaluationRequest,
 } from './tiers.js';
-import { Chain, publicKeys, verifyAttestation } from '@evalnet/attestation';
+import { Chain, publicKeys } from '@evalnet/attestation';
 import { buildEnvelope, deliverableHashOf, sealContent, specHashOf } from '@evalnet/evaluator';
+import { mountAttestations, VERIFY_BODY_LIMIT } from './attestations.js';
 import { JobRefused, type BaseGateway } from './base.js';
+import { explorerRouter, type ExplorerDeps, type VerifyDeps } from './explorer.js';
+import type { CaseHistory } from './history.js';
 import { acceptContent, ContentRefused } from './content.js';
 import { JsonStore, type PendingOpenRecord } from './store.js';
 import { pinFile, pinJson } from './pinata.js';
@@ -54,7 +57,6 @@ import type { Config } from './config.js';
  */
 
 const BODY_LIMIT = '2mb';
-const VERIFY_BODY_LIMIT = '32kb';
 
 export interface GatewayDeps {
   config: Config;
@@ -70,6 +72,8 @@ export interface GatewayDeps {
   syncFacilitator?: boolean;
   /** Base Sepolia lane; absent = evaluations of Base jobs are refused. */
   base?: BaseGateway;
+  /** Dashboard, case histories and on-chain checks of attestations. */
+  explorer?: Omit<ExplorerDeps, 'live'> & Pick<VerifyDeps, 'caseManagers' | 'readCase'>;
   /** get_case on CaseManager (IF-2). */
   readCase?: (caseId: string) => Promise<ChainCase>;
   /** Injectable for unit tests; default = system DNS. */
@@ -294,21 +298,17 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
     );
   });
 
-  const attestationKeys = publicKeys({
-    ed25519Sk: config.RELAYER_ED25519_SK,
-    secp256k1Sk: config.RELAYER_SECP256K1_SK,
+  mountAttestations(app, {
+    keys: publicKeys({
+      ed25519Sk: config.RELAYER_ED25519_SK,
+      secp256k1Sk: config.RELAYER_SECP256K1_SK,
+    }),
+    caseManagers: deps.explorer?.caseManagers ?? [config.CASE_MANAGER_ID],
+    readCase: deps.explorer?.readCase,
   });
-  app.get('/v1/attestation/keys', (_req: Request, res: Response) => {
-    res.json(attestationKeys);
-  });
-  app.post('/v1/attestations/verify', (req: Request, res: Response) => {
-    res.json(
-      verifyAttestation(req.body, {
-        ed25519Pk: attestationKeys.ed25519_pk,
-        secp256k1Addr: attestationKeys.secp256k1_addr,
-      }),
-    );
-  });
+  if (deps.explorer !== undefined) {
+    app.use(explorerRouter({ ...deps.explorer, live: (c) => publicExtras(store, c) }));
+  }
 
   // Unknown routes: IF-6 error envelope.
   app.use((_req: Request, res: Response) => {
@@ -567,6 +567,25 @@ export function parseEvaluationRequest(body: unknown): ParsedEvaluation {
   }
 
   return { brief, deliverable, tier, buyer_seed_commit, job_ref, callback_url };
+}
+
+/** What the dashboard may show of a stored case. Records also hold secrets. */
+function publicExtras(store: JsonStore, c: CaseHistory): Partial<CaseHistory> {
+  const rec = store.getCase(c.case_id);
+  if (rec === undefined || rec.contract !== c.contract) return {};
+  return {
+    ...(rec.attestation === undefined ? {} : { attestation: rec.attestation }),
+    ...(rec.settlement?.tx_hash === undefined || c.links !== undefined
+      ? {}
+      : {
+          links: [
+            {
+              label: 'Settlement on Base',
+              url: `https://sepolia.basescan.org/tx/${rec.settlement.tx_hash}`,
+            },
+          ],
+        }),
+  };
 }
 
 /** Checks a body that carries a brief and a deliverable. */

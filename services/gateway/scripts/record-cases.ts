@@ -1,0 +1,62 @@
+/**
+ * Saves the public history of our live cases to deployments/cases.json, and
+ * the attestation keys to deployments/testnet.json. The RPC forgets events
+ * after about 7 days, so run it within that time of a new live case, with the
+ * gateway running.
+ *
+ *   pnpm -C services/gateway record-cases
+ */
+import { readFileSync, writeFileSync } from 'node:fs';
+import { rpc } from '@stellar/stellar-sdk';
+import type { Attestation } from '@evalnet/attestation';
+import { loadDeployments, RECORDED_CASES } from '../src/deployments.js';
+import { loadHistory, readEvents, saveHistory } from '../src/history.js';
+
+const gatewayUrl = process.env['EVALNET_GATEWAY_URL'] ?? 'http://127.0.0.1:8787';
+const get = async (path: string): Promise<Record<string, unknown> | undefined> => {
+  const res = await fetch(gatewayUrl + path);
+  return res.ok ? ((await res.json()) as Record<string, unknown>) : undefined;
+};
+
+const testnet = new URL('../../../deployments/testnet.json', import.meta.url);
+const d = JSON.parse(readFileSync(testnet, 'utf8')) as {
+  attestation_keys?: unknown;
+  live_cases: Record<string, string>[];
+};
+d.attestation_keys = await get('/v1/attestation/keys');
+if (d.attestation_keys === undefined) throw new Error('the gateway did not return its keys');
+writeFileSync(testnet, JSON.stringify(d, null, 2) + '\n');
+const base = JSON.parse(
+  readFileSync(new URL('../../../deployments/base-sepolia.json', import.meta.url), 'utf8'),
+) as { live_jobs: Record<string, string>[] };
+
+const { caseManagers } = loadDeployments();
+const server = new rpc.Server('https://soroban-testnet.stellar.org');
+const history = loadHistory(RECORDED_CASES);
+for (const contract of caseManagers) await readEvents(history, server, contract);
+
+const stellar = (label: string, tx?: string) =>
+  tx === undefined ? [] : [{ label, url: `https://stellar.expert/explorer/testnet/tx/${tx}` }];
+const basescan = (label: string, tx?: string) =>
+  tx === undefined ? [] : [{ label, url: `https://sepolia.basescan.org/tx/${tx}` }];
+for (const c of Object.values(history.cases)) {
+  const status = await get(`/v1/evaluations/${c.case_id}`);
+  const att = status?.['attestation'] as Attestation | undefined;
+  if (att?.stellar.contract === c.contract) c.attestation = att;
+  const live = d.live_cases.find(
+    (l) => String(l['case_id']) === c.case_id && l['case_manager'] === c.contract,
+  );
+  const job = base.live_jobs.find((j) => j['case_id'] === c.case_id);
+  const links = [
+    ...stellar('Deposit at the job’s own address', live?.['fund_tx']),
+    ...stellar('Escrow payout to the provider', live?.['settle_tx']),
+    ...stellar('Private withdrawal of one payout', live?.['private_withdrawal_tx']),
+    ...basescan('Work submitted on Base', job?.['submit_tx']),
+    ...basescan('Settlement on Base', job?.['settle_tx']),
+  ];
+  if (links.length > 0) c.links = links;
+}
+saveHistory(RECORDED_CASES, history);
+for (const c of Object.values(history.cases)) {
+  console.log(c.case_id, c.phase, `${c.approve}-${c.reject}-${c.abstain}`, c.events.length, 'events', c.attestation ? 'attested' : '');
+}
