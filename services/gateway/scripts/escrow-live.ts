@@ -103,7 +103,6 @@ const deposit = StrKey.encodeMuxedContract(Buffer.concat([StrKey.decodeContract(
 console.log('job', jobId.toString(), 'deposit address', deposit);
 await invoke(client, ESCROW, 'fund', u64(jobId), address(client.publicKey()), address(deposit), bytes(sha256(clientSalt)));
 
-const before = (await server.getAccountEntry(provider.publicKey())).balance;
 const caseId = (await invoke(
   provider, ESCROW, 'submit',
   u64(jobId), address(provider.publicKey()), hash(deliverableHashOf(work)), bytes(sha256(providerSalt)),
@@ -130,10 +129,11 @@ for (const deadline = Date.now() + 60 * 60_000; Date.now() < deadline; await sle
   }
   if (view['outcome'] === 0) continue;
   console.log('outcome', view['outcome'], 'approve', view['approve'], 'reject', view['reject']);
+  const before = (await server.getAccountEntry(provider.publicKey())).balance;
   await invoke(provider, ESCROW, 'settle', u64(jobId));
   const job = await read(ESCROW, 'get_job', u64(jobId));
   const after = (await server.getAccountEntry(provider.publicKey())).balance;
-  console.log({ job_status: job['status'], provider_gained_stroops: (after - before).toString(), budget: budget.toString() });
+  console.log({ job_status: job['status'], provider_gained_after_settle_fee: (after - before).toString(), budget: budget.toString() });
   process.exit(0);
 }
 console.error('no verdict');

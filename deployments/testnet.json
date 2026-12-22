@@ -438,6 +438,18 @@
         "f1e65919e661a676538ad4c381394b3c1854cd6119bc069e8e9d771b10c471c3"
       ],
       "note": "Bought through the MCP server with x402; the gateway signed the IF-1 attestation and verify_attestation accepted it."
+    },
+    {
+      "case_id": "6384315",
+      "case_manager": "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX",
+      "result": "PASS 4-0",
+      "escrow_job_id": "0",
+      "deposit_address": "WB4SXV4HCLX267OFUT5RQURGKZ2ITKSWYQKKHM36BPWSXBJ34YWT4AAAAAAAAAAAADW7I",
+      "create_job_tx": "bead8c57274ddc87a64159d9fd3218164fe98f505c2c7f0298471c32c3667636",
+      "fund_tx": "21dd7efcba15fbfe274cafa7f5be010269b8a3811d105e7b0755055784c430dd",
+      "submit_tx": "44bc2683fba4f6d6651965ac8fa4a5133e64030ba019a1141cbfdd214f2d8d1c",
+      "settle_tx": "6cf002cfc6b1ae5c5295daaa84d4a8d0d5b43e47bfd59801d635df92e88e8acd",
+      "note": "Stellar-native job through StellarEscrow: deposit at the job's muxed address, both parties' salts, 5 XLM paid to the provider."
     }
   ],
   "payout-pool": {
