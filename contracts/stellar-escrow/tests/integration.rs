@@ -176,7 +176,7 @@ impl World {
             mint(&env, &token_id, &operator, MIN_STAKE + BOND);
             let sk = 11 + 11 * i as u64;
             let id_commit = if real_proofs {
-                support::id_commit(&env, &verifier_id, sk)
+                support::id_commit(&env, sk)
             } else {
                 test_id_commit(&env, i)
             };

@@ -18,7 +18,7 @@ use evalnet_shared::{
     CaseView, Error, Groth16Proof, JobRef, PARTY_BUYER, PARTY_GATEWAY, PHASE_COMMITTING,
     PHASE_FINALIZED, PHASE_REVEALING, TIER_LOW,
 };
-use groth16_verifier::{Groth16Verifier, Groth16VerifierClient};
+use groth16_verifier::Groth16Verifier;
 use serde_json::json;
 use soroban_sdk::{
     testutils::{Address as _, Ledger as _},
@@ -58,7 +58,6 @@ struct World {
     env: Env,
     token_id: Address,
     registry_id: Address,
-    verifier_id: Address,
     case_manager_id: Address,
     payout_pool_id: Address,
     gateway: Address,
@@ -69,9 +68,8 @@ struct World {
 
 impl World {
     /// 4 evaluators across 4 distinct families (tier low: n=4, f=1, so the
-    /// draw needs all four families). `id_commit = Poseidon(sk)` computed
-    /// ON-CHAIN via the verifier's exported poseidon_hash, so the ballot
-    /// circuit's membership check matches the registry leaves.
+    /// draw needs all four families). `id_commit = Poseidon(sk)` uses
+    /// the contracts' Poseidon, so the ballot circuit's membership check matches the registry leaves.
     fn setup() -> World {
         Self::setup_with_depositor(true)
     }
@@ -131,7 +129,7 @@ impl World {
             let operator = Address::generate(&env);
             StellarAssetClient::new(&env, &token_id).mint(&operator, &(stakes[i] + BOND));
             let sk = SKS[i];
-            let id_commit = id_commit(&env, &verifier_id, sk);
+            let id_commit = id_commit(&env, sk);
             registry.register(
                 &operator,
                 &stakes[i],
@@ -147,7 +145,6 @@ impl World {
             env,
             token_id,
             registry_id,
-            verifier_id,
             case_manager_id,
             payout_pool_id,
             gateway,
@@ -307,13 +304,8 @@ fn e2e_pass_full_lifecycle_with_real_proofs() {
             // Wrong-root ballot: a proof that is internally VALID but for
             // a DIFFERENT committee root must be rejected with
             // InvalidProof (11) when verified against the case root. The
-            // fake committee replaces member 1's leaf with Poseidon(99)
-            // (computed on-chain) so the witness itself is consistent.
-            let verifier = Groth16VerifierClient::new(&w.env, &w.verifier_id);
-            let fake_id_commit = verifier.poseidon_hash(&vec![
-                &w.env,
-                BytesN::from_array(&w.env, &dec_to_be32("99")),
-            ]);
+            // fake committee replaces member 1's leaf with Poseidon(99) so the witness itself is consistent.
+            let fake_id_commit = id_commit(&w.env, 99);
             let registry = EvaluatorRegistryClient::new(&w.env, &w.registry_id);
             let mut fake_commits = SVec::new();
             for i in 0..case.members.len() {

@@ -3,9 +3,8 @@
 //!
 //! Tokens are real SACs via `register_stellar_asset_contract_v2`. The
 //! determinism checks re-implement the IF-3 sortition from the spec text
-//! in pure Rust (`Mirror`): the only shared primitive is the deployed
-//! Groth16Verifier's exported `poseidon_hash`, the exact Poseidon IF-3
-//! names; ticket math, the stake walk, removal and the family-cap rule
+//! in pure Rust (`Mirror`): the only shared primitive is the contracts'
+//! Poseidon; ticket math, the stake walk, removal and the family-cap rule
 //! are re-derived independently from the IF-3 text.
 //!
 //! Note on the task's "6 evaluators across 3 families": tier low has
@@ -23,7 +22,7 @@ use evalnet_shared::{
     CaseView, Error, Groth16Proof, JobRef, PARTY_BUYER, PARTY_GATEWAY, PHASE_BONDING,
     PHASE_CANCELLED, PHASE_COMMITTING, PHASE_FINALIZED, PHASE_SEEDING, TIER_LOW,
 };
-use groth16_verifier::{Groth16Verifier, Groth16VerifierClient, VerificationKey};
+use groth16_verifier::{poseidon_for_tests, Groth16Verifier, VerificationKey};
 use soroban_sdk::{
     contract, contractimpl,
     crypto::bn254::{Bn254G1Affine, Bn254G2Affine},
@@ -48,7 +47,6 @@ struct World {
     env: Env,
     token_id: Address,
     registry_id: Address,
-    verifier_id: Address,
     case_manager_id: Address,
     gateway: Address,
     escrow: Address,
@@ -199,7 +197,6 @@ impl World {
             env,
             token_id,
             registry_id,
-            verifier_id,
             case_manager_id,
             gateway,
             escrow,
@@ -213,10 +210,6 @@ impl World {
 
     fn cm(&self) -> CaseManagerClient<'_> {
         CaseManagerClient::new(&self.env, &self.case_manager_id)
-    }
-
-    fn verifier(&self) -> Groth16VerifierClient<'_> {
-        Groth16VerifierClient::new(&self.env, &self.verifier_id)
     }
 
     /// Open a case as the gateway with the standard seed commits.
@@ -301,9 +294,8 @@ impl Mirror {
         }
     }
 
-    /// `r_i = Poseidon(seed, i)` via the deployed verifier's exported
-    /// poseidon_hash (the IF-3 Poseidon primitive).
-    fn r_i(&self, verifier: &Groth16VerifierClient, env: &Env) -> [u8; 32] {
+    /// `r_i = Poseidon(seed, i)` with the contracts' Poseidon (IF-3).
+    fn r_i(&self, env: &Env) -> [u8; 32] {
         let mut i_bytes = [0u8; 32];
         i_bytes[28..32].copy_from_slice(&self.cursor.to_be_bytes());
         let inputs = vec![
@@ -311,7 +303,7 @@ impl Mirror {
             BytesN::from_array(env, &self.seed),
             BytesN::from_array(env, &i_bytes),
         ];
-        verifier.poseidon_hash(&inputs).to_array()
+        poseidon_for_tests(env, &inputs).to_array()
     }
 
     /// 256-bit big-endian integer mod `m` (from the IF-3 text).
@@ -323,8 +315,8 @@ impl Mirror {
         rem
     }
 
-    fn draw_one(&mut self, verifier: &Groth16VerifierClient, env: &Env) -> MirrorEntry {
-        let r = self.r_i(verifier, env);
+    fn draw_one(&mut self, env: &Env) -> MirrorEntry {
+        let r = self.r_i(env);
         let total: i128 = self.pool.iter().map(|e| e.stake).sum();
         assert!(total > 0);
         let mut ticket = Self::be_mod(&r, total as u128) as i128;
@@ -345,7 +337,6 @@ impl Mirror {
     /// replacement round), ranked first in the candidate list.
     fn draw_committee(
         &mut self,
-        verifier: &Groth16VerifierClient,
         env: &Env,
         base: &[MirrorEntry],
     ) -> Result<SVec<MirrorEntry>, Error> {
@@ -380,14 +371,14 @@ impl Mirror {
                     Error::FamilyCapUnsatisfiable
                 });
             }
-            picks.push(self.draw_one(verifier, env));
+            picks.push(self.draw_one(env));
         }
     }
 }
 
 /// Expected IF-3 committee root: depth-4 Poseidon Merkle over the members'
 /// `id_commit`s in selection order, padded to 16 leaves with 0.
-fn mirror_root(verifier: &Groth16VerifierClient, env: &Env, members: &[MirrorEntry]) -> BytesN<32> {
+fn mirror_root(env: &Env, members: &[MirrorEntry]) -> BytesN<32> {
     let zero = [0u8; 32];
     let mut level: SVec<[u8; 32]> = (0..16usize)
         .map(|k| {
@@ -402,13 +393,15 @@ fn mirror_root(verifier: &Groth16VerifierClient, env: &Env, members: &[MirrorEnt
         let mut next: SVec<[u8; 32]> = SVec::new();
         let mut k = 0;
         while k < level.len() {
-            let out = verifier
-                .poseidon_hash(&vec![
+            let out = poseidon_for_tests(
+                env,
+                &vec![
                     env,
                     BytesN::from_array(env, &level[k]),
                     BytesN::from_array(env, &level[k + 1]),
-                ])
-                .to_array();
+                ],
+            )
+            .to_array();
             next.push(out);
             k += 2;
         }
@@ -495,16 +488,13 @@ fn full_path_low_tier_cap_and_determinism() {
         "seed must be computed once both salts are in"
     );
     let mut mirror = Mirror::new(&w.evaluators, seed, 4, 1);
-    let expected = mirror.draw_committee(&w.verifier(), &w.env, &[]).unwrap();
+    let expected = mirror.draw_committee(&w.env, &[]).unwrap();
     assert_eq!(
         case.members,
         members_addrs(&w.env, &expected),
         "contract members must equal the IF-3 re-implementation"
     );
-    assert_eq!(
-        case.committee_root,
-        mirror_root(&w.verifier(), &w.env, &expected)
-    );
+    assert_eq!(case.committee_root, mirror_root(&w.env, &expected));
 
     // Everyone bonds; the root must not change (it is final once the case
     // enters Committing), and the contract holds fee + 4 bonds.
@@ -640,7 +630,7 @@ fn bond_refusal_replacement_new_root() {
     // the same initial draws, so continuing it continues the same sequence.
     let seed = w.cm().get_seed(&case_id).to_array();
     let mut mirror = Mirror::new(&w.evaluators, seed, 4, 1);
-    let expected_initial = mirror.draw_committee(&w.verifier(), &w.env, &[]).unwrap();
+    let expected_initial = mirror.draw_committee(&w.env, &[]).unwrap();
     assert_eq!(members, members_addrs(&w.env, &expected_initial));
 
     // Three bond, the fourth refuses.
@@ -677,14 +667,9 @@ fn bond_refusal_replacement_new_root() {
         .filter(|e| bonded.contains(&e.operator))
         .cloned()
         .collect();
-    let expected = mirror
-        .draw_committee(&w.verifier(), &w.env, &bonded_entries)
-        .unwrap();
+    let expected = mirror.draw_committee(&w.env, &bonded_entries).unwrap();
     assert_eq!(case.members, members_addrs(&w.env, &expected));
-    assert_eq!(
-        case.committee_root,
-        mirror_root(&w.verifier(), &w.env, &expected)
-    );
+    assert_eq!(case.committee_root, mirror_root(&w.env, &expected));
 
     // The replacement bonds within the fresh window; case proceeds.
     for m in case.members.iter() {
@@ -1196,7 +1181,7 @@ fn committing_committee_is_bonded_only() {
     // Mirror the initial draw for the expected committee order.
     let seed = w.cm().get_seed(&case_id).to_array();
     let mut mirror = Mirror::new(&w.evaluators, seed, 4, 1);
-    let expected_initial = mirror.draw_committee(&w.verifier(), &w.env, &[]).unwrap();
+    let expected_initial = mirror.draw_committee(&w.env, &[]).unwrap();
     assert_eq!(members, members_addrs(&w.env, &expected_initial));
 
     // Three bond, the refuser (members[0] per the replacement test) does
@@ -1237,10 +1222,7 @@ fn committing_committee_is_bonded_only() {
         .cloned()
         .collect();
     assert_eq!(case.members, members_addrs(&w.env, &bonded_entries));
-    assert_eq!(
-        case.committee_root,
-        mirror_root(&w.verifier(), &w.env, &bonded_entries)
-    );
+    assert_eq!(case.committee_root, mirror_root(&w.env, &bonded_entries));
     assert_eq!(
         balance(&w.env, &w.token_id, &w.case_manager_id),
         FEE + 3 * BOND

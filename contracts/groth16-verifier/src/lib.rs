@@ -12,18 +12,13 @@
 //! Byte layouts (IF-2, confirmed against soroban-examples/groth16_verifier
 //! bn254_verifier): G1 = x||y (64 B), G2 = x.c1||x.c0||y.c1||y.c0 (128 B),
 //! each coordinate 32 B big-endian (EIP-197 order).
-//!
-//! The exported `poseidon_hash` computes the circomlib-compatible BN254
-//! Poseidon via the `soroban-poseidon` crate (host `poseidon_permutation`,
-//! rounds_f = 8, rounds_p per circomlib table). Inputs must be canonical;
-//! the crate rejects values >= r instead of silently reducing them (IF-3).
 
 use evalnet_shared::Error;
-use soroban_poseidon::poseidon_hash as sp_poseidon_hash;
+use soroban_poseidon::poseidon_hash;
 use soroban_sdk::{
     contract, contractimpl, contracttype,
     crypto::bn254::{Bn254Fr, Bn254G1Affine, Bn254G2Affine},
-    vec, Address, Bytes, BytesN, Env, Vec, U256,
+    vec, Address, BytesN, Env, Vec, U256,
 };
 
 /// Circuit selector for `verify` (IF-2): 1 = ballot, 2 = claim, 3 = withdraw.
@@ -140,35 +135,26 @@ impl Groth16Verifier {
         let rhs = vec![&e, b, vk.beta, vk.gamma, vk.delta];
         Ok(bn.pairing_check(lhs, rhs))
     }
+}
 
-    /// circomlib-compatible BN254 Poseidon over 1..=5 canonical field
-    /// elements, exported for the cross-implementation match test (IF-3).
-    pub fn poseidon_hash(e: Env, inputs: Vec<BytesN<32>>) -> Result<BytesN<32>, Error> {
-        let n = inputs.len();
-        if !(1..=5).contains(&n) {
-            return Err(Error::InvalidProof);
-        }
-        let mut state = Vec::<U256>::new(&e);
-        for i in 0..n {
-            let bytes = inputs.get_unchecked(i);
-            if !is_canonical(&bytes) {
-                return Err(Error::NonCanonicalField);
-            }
-            state.push_back(U256::from_be_bytes(
-                &e,
-                &Bytes::from_array(&e, &bytes.to_array()),
-            ));
-        }
-        let out: U256 = match n {
-            1 => sp_poseidon_hash::<2, Bn254Fr>(&e, &state),
-            2 => sp_poseidon_hash::<3, Bn254Fr>(&e, &state),
-            3 => sp_poseidon_hash::<4, Bn254Fr>(&e, &state),
-            4 => sp_poseidon_hash::<5, Bn254Fr>(&e, &state),
-            5 => sp_poseidon_hash::<6, Bn254Fr>(&e, &state),
-            _ => return Err(Error::InvalidProof),
-        };
-        Ok(BytesN::try_from(out.to_be_bytes()).unwrap_or(BytesN::from_array(&e, &[0u8; 32])))
+/// circomlib-compatible BN254 Poseidon (IF-3) over 1..=5 canonical inputs, for
+/// the contract test suites. Deliberately not a contract method: its constant
+/// tables would make the deployed verifier ten times larger.
+pub fn poseidon_for_tests(e: &Env, inputs: &Vec<BytesN<32>>) -> BytesN<32> {
+    let mut state = Vec::<U256>::new(e);
+    for bytes in inputs.iter() {
+        assert!(is_canonical(&bytes), "non-canonical Poseidon input");
+        state.push_back(U256::from_be_bytes(e, &bytes.into()));
     }
+    let out: U256 = match inputs.len() {
+        1 => poseidon_hash::<2, Bn254Fr>(e, &state),
+        2 => poseidon_hash::<3, Bn254Fr>(e, &state),
+        3 => poseidon_hash::<4, Bn254Fr>(e, &state),
+        4 => poseidon_hash::<5, Bn254Fr>(e, &state),
+        5 => poseidon_hash::<6, Bn254Fr>(e, &state),
+        n => panic!("Poseidon takes 1..=5 inputs, got {n}"),
+    };
+    BytesN::try_from(out.to_be_bytes()).expect("U256 is 32 bytes")
 }
 
 /// 32-byte big-endian field element is canonical iff bytes < r.

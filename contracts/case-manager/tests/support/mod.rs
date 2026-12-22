@@ -13,7 +13,7 @@ use std::vec::Vec as SVec;
 use evalnet_case_manager::CaseManagerClient;
 use evalnet_registry::EvaluatorRegistryClient;
 use evalnet_shared::{CaseView, Groth16Proof, PARTY_BUYER, PARTY_GATEWAY, PHASE_COMMITTING};
-use groth16_verifier::{Groth16VerifierClient, VerificationKey};
+use groth16_verifier::{poseidon_for_tests, VerificationKey};
 use serde_json::{json, Value};
 use soroban_sdk::{
     crypto::bn254::{Bn254G1Affine, Bn254G2Affine},
@@ -360,11 +360,9 @@ pub fn finalize_pass(
 
 /// Poseidon(sk), used to register evaluators whose secret keys can produce
 /// real ballot and claim proofs.
-pub fn id_commit(env: &Env, verifier_id: &Address, sk: u64) -> BytesN<32> {
-    Groth16VerifierClient::new(env, verifier_id).poseidon_hash(&vec![
-        env,
-        BytesN::from_array(env, &dec_to_be32(&sk.to_string())),
-    ])
+pub fn id_commit(env: &Env, sk: u64) -> BytesN<32> {
+    let sk = BytesN::from_array(env, &dec_to_be32(&sk.to_string()));
+    poseidon_for_tests(env, &vec![env, sk])
 }
 
 /// SHA-256 seed commitment helper shared by real-proof drivers.

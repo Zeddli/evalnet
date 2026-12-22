@@ -4,8 +4,8 @@
 
 use evalnet_shared::Error;
 use groth16_verifier::{
-    Groth16Verifier, Groth16VerifierClient, VerificationKey, CIRCUIT_BALLOT, CIRCUIT_CLAIM,
-    CIRCUIT_WITHDRAW,
+    poseidon_for_tests, Groth16Verifier, Groth16VerifierClient, VerificationKey, CIRCUIT_BALLOT,
+    CIRCUIT_CLAIM, CIRCUIT_WITHDRAW,
 };
 use serde_json::Value;
 use soroban_sdk::{
@@ -129,17 +129,11 @@ fn fixture_proof(env: &Env, fixture: &Value) -> evalnet_shared::Groth16Proof {
     }
 }
 
-/// IF-3: the contract's exported poseidon_hash equals circomlibjs output for
+/// IF-3: the contracts' Poseidon equals circomlibjs output for
 /// 1, 2 and 3 inputs (host `poseidon_permutation` + soroban-poseidon params).
 #[test]
 fn poseidon_matches_circomlibjs_vectors() {
     let env = Env::default();
-    let client = deploy_with_fixture_vk(
-        &env,
-        &read_fixture("ballot-fixture.json"),
-        &read_fixture("ballot-fixture.json"),
-    );
-
     let vectors = read_fixture("poseidon-vectors.json")["vectors"]
         .as_array()
         .unwrap()
@@ -155,7 +149,7 @@ fn poseidon_matches_circomlibjs_vectors() {
         for h in v["inputs_hex256"].as_array().unwrap() {
             inputs.push_back(field_bytes(&env, h.as_str().unwrap()));
         }
-        let out = client.poseidon_hash(&inputs);
+        let out = poseidon_for_tests(&env, &inputs);
         assert_eq!(
             out.to_array(),
             hex_to_array::<32>(v["output_hex256"].as_str().unwrap()),
@@ -342,26 +336,6 @@ fn rejects_swapped_c0_c1_in_b() {
         client.try_verify(&CIRCUIT_BALLOT, &tampered, &inputs),
         Ok(Ok(true))
     ));
-}
-
-/// The exported poseidon_hash rejects non-canonical inputs the same way.
-#[test]
-fn poseidon_hash_rejects_non_canonical_input() {
-    let env = Env::default();
-    let client = deploy_with_fixture_vk(
-        &env,
-        &read_fixture("ballot-fixture.json"),
-        &read_fixture("ballot-fixture.json"),
-    );
-    let r =
-        hex_to_array::<32>("0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001");
-    assert_eq!(
-        client
-            .try_poseidon_hash(&vec![&env, BytesN::from_array(&env, &r)])
-            .unwrap_err()
-            .unwrap(),
-        Error::NonCanonicalField
-    );
 }
 
 /// Bn254Fr round-trip sanity: from_bytes -> to_bytes is big-endian identity.

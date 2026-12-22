@@ -8,6 +8,10 @@
 #   scripts/run-nodes.sh          start e f g h (the four registered demo nodes)
 #   scripts/run-nodes.sh c e      start a subset
 #   scripts/run-nodes.sh stop     stop the nodes this script started
+#   scripts/run-nodes.sh withdraw e --to <address> [...]
+#                                 withdraw node e's private payouts (safe while it runs)
+#
+# Contract ids come from deployments/testnet.json, not from nodes/<x>.env.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT="$PWD"
@@ -24,6 +28,15 @@ if [ "${1:-}" = "stop" ]; then
   exit 0
 fi
 
+ACTION=run
+if [ "${1:-}" = "withdraw" ]; then
+  ACTION=withdraw
+  shift
+  [ $# -gt 0 ] || { echo "usage: run-nodes.sh withdraw <node> --to <address> [...]" >&2; exit 2; }
+  WITHDRAW_ARGS=("${@:2}")
+  set -- "$1"
+fi
+
 NODES=("$@")
 [ ${#NODES[@]} -gt 0 ] || NODES=(e f g h)
 
@@ -38,26 +51,41 @@ env_value() {
 OZ_KEY="$(env_value OZ_RELAYER_API_KEY)"
 OPENROUTER_KEY="$(env_value OPENROUTER_API_KEY)"
 
+contract() { node -p "require('./deployments/testnet.json')['$1'].contract_id"; }
+CASE_MANAGER="$(contract case-manager)"
+REGISTRY="$(contract registry)"
+POOL="$(contract payout-pool)"
+
+# Environment of node $1, for a subshell that then runs the node.
+load_node_env() {
+  set -a
+  # shellcheck disable=SC1090
+  . "./nodes/$1.env"
+  CASE_MANAGER_ID="$CASE_MANAGER" REGISTRY_ID="$REGISTRY" PAYOUT_POOL_ID="$POOL"
+  [ -z "$OZ_KEY" ] || OZ_RELAYER_API_KEY="$OZ_KEY"
+  # Only OpenRouter nodes get that key; one set in nodes/<x>.env wins.
+  if [ "${EVALNET_MODEL_BACKEND:-}" = "openrouter" ]; then
+    OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-$OPENROUTER_KEY}"
+  fi
+  set +a
+}
+
 for x in "${NODES[@]}"; do
   envfile="nodes/$x.env"
   if [ ! -f "$envfile" ]; then
     echo "missing $envfile (copy nodes/$x.env.example)" >&2
     exit 1
   fi
+  if [ "$ACTION" = "withdraw" ]; then
+    load_node_env "$x"
+    cd services/evaluator && exec node --import tsx src/node/withdraw.ts "${WITHDRAW_ARGS[@]}"
+  fi
   if [ -f "$RUN/node-$x.pid" ] && kill -0 "$(cat "$RUN/node-$x.pid")" 2>/dev/null; then
     echo "node-$x already running (pid $(cat "$RUN/node-$x.pid"))"
     continue
   fi
   (
-    set -a
-    # shellcheck disable=SC1090
-    . "./$envfile"
-    [ -z "$OZ_KEY" ] || OZ_RELAYER_API_KEY="$OZ_KEY"
-    # Only OpenRouter nodes get that key; one set in nodes/<x>.env wins.
-    if [ "${EVALNET_MODEL_BACKEND:-}" = "openrouter" ]; then
-      OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-$OPENROUTER_KEY}"
-    fi
-    set +a
+    load_node_env "$x"
     # One process, no pnpm/tsx wrappers, so `stop` reaches the node itself.
     cd services/evaluator && exec node --import tsx src/node/run.ts
   ) >>"$RUN/node-$x.log" 2>&1 &

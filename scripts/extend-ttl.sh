@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 DAYS="${1:-7}"; shift || true
 LEDGERS=$((DAYS * 17280))
-[ $# -gt 0 ] || set -- groth16-verifier registry case-manager
+[ $# -gt 0 ] || set -- groth16-verifier registry payout-pool case-manager
 for name in "$@"; do
   id="$(node -p "require('./deployments/testnet.json')['$name'].contract_id")"
   hash="$(node -p "require('./deployments/testnet.json')['$name'].wasm_hash")"
