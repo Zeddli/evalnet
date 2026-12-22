@@ -31,6 +31,16 @@
       "stellar_finalize_tx": "f6df46164122295bba6dbe3abe1ac09e1f42db3d3073b89083b6793e7b6a5beb",
       "settle_tx": "0xfbb5228aff6452861be2bb01930fc7f23b2e43c62d0de48c5e9913d2b18c93ef",
       "note": "Evaluation paid with x402 on Stellar; the gateway settled the job and the provider received 5 tUSDC."
+    },
+    {
+      "job_id": "3",
+      "case_id": "6384322",
+      "result": "FAIL 1-3",
+      "submit_tx": "0xfd594f8dfec0d5a0dd8e0ec2e70b01b7968ada626c7644f82c720ac51a00366f",
+      "stellar_open_tx": "68a047e748bff7aab820f52b0e8f9a4679f7c9a4838dae416f762112bf0e77d3",
+      "stellar_finalize_tx": "f8cfd6226ab43e5f2ff941fb39a7e06dee66649fb041bc63cd84bccaf36f75ac",
+      "settle_tx": "0x2e741251c2367a6fb0112d0ed15c0054d705898bcf74e04218b53c184567e55e",
+      "note": "Fault drill with one lying judge. The gateway settled the job and the client got its 5 tUSDC back."
     }
   ]
 }

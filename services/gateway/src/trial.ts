@@ -64,6 +64,7 @@ const BUDGET = 50_000_000n;
 /** StellarEscrow job status after a payout to the provider. */
 const STATUS_COMPLETED = 4;
 const VERDICT_TIMEOUT_MS = 20 * 60_000;
+const SEND_ATTEMPTS = 4;
 
 export interface TrialStep {
   text: string;
@@ -100,20 +101,25 @@ export async function runTrial(trial: Trial, deps: TrialDeps): Promise<void> {
     trial.steps.push({ text, at: new Date().toISOString(), ...(tx === undefined ? {} : { tx }) });
 
   async function invoke(signer: Keypair, contract: string, fn: string, ...args: xdr.ScVal[]) {
-    const account = await server.getAccount(signer.publicKey());
-    const tx = await server.prepareTransaction(
-      new TransactionBuilder(account, { fee: '1000000', networkPassphrase: Networks.TESTNET })
-        .addOperation(new Contract(contract).call(fn, ...args))
-        .setTimeout(60)
-        .build(),
-    );
-    tx.sign(signer);
-    const sent = await server.sendTransaction(tx);
-    if (sent.status !== 'PENDING') throw new Error(`${fn}: ${sent.status}`);
-    const done = await server.pollTransaction(sent.hash, { attempts: 60 });
-    if (done.status !== 'SUCCESS') throw new Error(`${fn}: ${done.status} ${sent.hash}`);
-    const value = done.returnValue === undefined ? undefined : (scValToNative(done.returnValue) as unknown);
-    return { hash: sent.hash, value };
+    for (let attempt = 1; ; attempt++) {
+      const account = await server.getAccount(signer.publicKey());
+      const tx = await server.prepareTransaction(
+        new TransactionBuilder(account, { fee: '1000000', networkPassphrase: Networks.TESTNET })
+          .addOperation(new Contract(contract).call(fn, ...args))
+          .setTimeout(60)
+          .build(),
+      );
+      tx.sign(signer);
+      const sent = await server.sendTransaction(tx);
+      if (sent.status !== 'PENDING') throw new Error(`${fn}: ${sent.status}`);
+      const done = await server.pollTransaction(sent.hash, { attempts: 60 });
+      // Another case opened in the same ledger takes the simulated case id, and
+      // the call fails without effect. Simulating again picks the next id.
+      if (done.status === 'FAILED' && attempt < SEND_ATTEMPTS) continue;
+      if (done.status !== 'SUCCESS') throw new Error(`${fn}: ${done.status} ${sent.hash}`);
+      const value = done.returnValue === undefined ? undefined : (scValToNative(done.returnValue) as unknown);
+      return { hash: sent.hash, value };
+    }
   }
   const read = (contractId: string, fn: string, ...args: xdr.ScVal[]) =>
     readContractFn({ server, networkPassphrase: Networks.TESTNET, contractId, fn, args }) as Promise<

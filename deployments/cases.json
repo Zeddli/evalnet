@@ -1,9 +1,9 @@
 {
  "next": {
-  "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX": 6384968,
-  "CAEWUEFGE3LT2RAIUSCB2QDCEIIIKUOX2N5P34QTYSNBV6B56Y6LKKZF": 6384968,
-  "CDGAFL4DGQEG7ZE3KNGQO3J6AI5BRUSLI7M7G4UOASGTE6SRYIIPSL4B": 6384968,
-  "CCHNZTMQQGJLEQYNDYDJWRYROMJXR266TDSOPLPMQBR64ZSIWM4U7QUC": 6384968
+  "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX": 6385296,
+  "CAEWUEFGE3LT2RAIUSCB2QDCEIIIKUOX2N5P34QTYSNBV6B56Y6LKKZF": 6385296,
+  "CDGAFL4DGQEG7ZE3KNGQO3J6AI5BRUSLI7M7G4UOASGTE6SRYIIPSL4B": 6385297,
+  "CCHNZTMQQGJLEQYNDYDJWRYROMJXR266TDSOPLPMQBR64ZSIWM4U7QUC": 6385297
  },
  "cases": {
   "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX/6384315": {
@@ -1462,6 +1462,635 @@
     {
      "label": "Buyer refunded 5 XLM",
      "url": "https://stellar.expert/explorer/testnet/tx/6a999247ffab26f0f87653a93914a54f21703a90c2e9628ef10ef2ec21f9e616"
+    }
+   ]
+  },
+  "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX/6384318": {
+   "case_id": "6384318",
+   "contract": "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX",
+   "members": [],
+   "phase": "Seeding",
+   "events": [
+    {
+     "type": "opened",
+     "at": "2026-12-22T14:26:32Z",
+     "ledger": 6385187,
+     "tx": "fcefa32951714b7350e31955046d85f830d804a1a19ae95280b376a43e1f4275"
+    }
+   ],
+   "job_ref": {
+    "chain": 4,
+    "contract": "https://localhost:8787",
+    "job_id": "18b03d54-d9d6-4cfd-b040-1e4182a27e04"
+   },
+   "tier": 1
+  },
+  "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX/6384319": {
+   "case_id": "6384319",
+   "contract": "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX",
+   "members": [],
+   "phase": "Seeding",
+   "events": [
+    {
+     "type": "opened",
+     "at": "2026-12-22T14:26:42Z",
+     "ledger": 6385189,
+     "tx": "ae5dbf201bad9716ae829dbbf5a687e0a7d2e95596fab70f651e71a6413a3208"
+    }
+   ],
+   "job_ref": {
+    "chain": 2,
+    "contract": "0xd86ade5506fe3d2ccbfb82deea5274aba3726c3e",
+    "job_id": "2"
+   },
+   "tier": 1
+  },
+  "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX/6384320": {
+   "case_id": "6384320",
+   "contract": "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX",
+   "members": [
+    "GBI7J7KVSTLBKDXQFHGCWSUFS3LSPRM3D6ZPJNSR4R444EFOCMH7NRAQ",
+    "GBIJNGY44RO2H5JUWGZCDEIC3E2HQIR3RYWMK5QZ54CPNB3L3VJZIFKX",
+    "GAFP3HBDTJGP2PBNJUZ7AK7KJBPEFNBE7FSJ5DJWO5EJCNINCUSBYXQH",
+    "GDS2CUJO5C6GPUHGS3WECYZU2PTRPVDNY2AWRPJYU2QMOQVDIUXW2XUQ"
+   ],
+   "phase": "Finalized",
+   "events": [
+    {
+     "type": "opened",
+     "at": "2026-12-22T14:29:32Z",
+     "ledger": 6385223,
+     "tx": "cbef1b024776ccb29cac9d4b01e2221172498cb97eae8e212f1462abe916bb91"
+    },
+    {
+     "type": "selected",
+     "at": "2026-12-22T14:29:57Z",
+     "ledger": 6385228,
+     "tx": "b62747ec36748aa0880346ed0b79dcdad799a1400b5cb86832161485771cbd33"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-22T14:30:02Z",
+     "ledger": 6385229,
+     "tx": "c7ec97911ad105f19097904ee58906868665b9897128873c4b18054b3201748e",
+     "operator": "GAFP3HBDTJGP2PBNJUZ7AK7KJBPEFNBE7FSJ5DJWO5EJCNINCUSBYXQH"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-22T14:30:12Z",
+     "ledger": 6385231,
+     "tx": "b17b12766f55967c88db6def482116ed84b72c2a384fc9853154eae6c3b911f7",
+     "operator": "GBI7J7KVSTLBKDXQFHGCWSUFS3LSPRM3D6ZPJNSR4R444EFOCMH7NRAQ"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-22T14:30:22Z",
+     "ledger": 6385233,
+     "tx": "b45059d7b22698e1c2256baf4fed0824c7ddf1e1d60913f451a23e910f182ba9",
+     "operator": "GDS2CUJO5C6GPUHGS3WECYZU2PTRPVDNY2AWRPJYU2QMOQVDIUXW2XUQ"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-22T14:30:32Z",
+     "ledger": 6385235,
+     "tx": "951671397046b64317f7c9e3bc4a881e2cbb284a0ce941c53b4bb0ec1f70b94e",
+     "operator": "GBIJNGY44RO2H5JUWGZCDEIC3E2HQIR3RYWMK5QZ54CPNB3L3VJZIFKX"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-22T14:30:57Z",
+     "ledger": 6385240,
+     "tx": "387c762e8e192e51877504abcfac8fdb410d14a03dd2b296b58807248f202877",
+     "nullifier": "0x1241be15b6c1b6357deee9888fb2ac9c1870fb46d48b118f96ff2c3fd01a6760"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-22T14:31:12Z",
+     "ledger": 6385243,
+     "tx": "a798cc8ad2fa02e183e952a5d86809d14b9122c3c16375cd1a5fa7a1b7a1eba2",
+     "nullifier": "0x0d37dd4301c504e03aa657a2c18472c5a2cd9c4d7f8f8a5a3e1388f7203afbdf"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-22T14:31:52Z",
+     "ledger": 6385251,
+     "tx": "948280d9c6eabd13ce4b3c855cde78e0728502c4cae61b9673a3d4a74075edd0",
+     "nullifier": "0x2dabc4e19cbeaf3560d24430c4003bbbd37142d1be40bc7fe41c54fab43ecd6b"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-22T14:32:02Z",
+     "ledger": 6385253,
+     "tx": "6dc6573e0db7ee5c68323919d942597bb55af8c7b8e6de303d08d3df560cbc49",
+     "nullifier": "0x2d7f10e92fa6d6a7b20907840ecd2d09d3edf420e79f4c7b7bb9f79776576759"
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-22T14:32:42Z",
+     "ledger": 6385261,
+     "tx": "355af43f20260716c5a5d302e322fe971e9d0d5920ebc654e5d814b7ab0dd275",
+     "nullifier": "0x1241be15b6c1b6357deee9888fb2ac9c1870fb46d48b118f96ff2c3fd01a6760",
+     "vote": 0
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-22T14:32:57Z",
+     "ledger": 6385264,
+     "tx": "36c4e438f924b28b1931ee44e7a3f06f5281daf1a3492a4a6b0e26ebd0f0f247",
+     "nullifier": "0x2d7f10e92fa6d6a7b20907840ecd2d09d3edf420e79f4c7b7bb9f79776576759",
+     "vote": 1
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-22T14:33:12Z",
+     "ledger": 6385267,
+     "tx": "686d6566b3a1153da5f1da348bb42dbbd2ef526da093b5943a4b3e7957825659",
+     "nullifier": "0x2dabc4e19cbeaf3560d24430c4003bbbd37142d1be40bc7fe41c54fab43ecd6b",
+     "vote": 0
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-22T14:33:17Z",
+     "ledger": 6385268,
+     "tx": "47d03912f354c4c25d954c76180c4767a256dfff691f57f1a9cb9a7808d75ed8",
+     "nullifier": "0x0d37dd4301c504e03aa657a2c18472c5a2cd9c4d7f8f8a5a3e1388f7203afbdf",
+     "vote": 1
+    },
+    {
+     "type": "verdict",
+     "at": "2026-12-22T14:33:32Z",
+     "ledger": 6385271,
+     "tx": "19734d1862c8ad303e91b8c804a08b0620191a27ab0303922f84dbaefc0874cc"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-22T14:34:02Z",
+     "ledger": 6385277,
+     "tx": "dce7fc48be45d847104bb2217aca833e246d5c99f12595244f0a3adcf447977b",
+     "nullifier": "0x2d7f10e92fa6d6a7b20907840ecd2d09d3edf420e79f4c7b7bb9f79776576759"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-22T14:34:22Z",
+     "ledger": 6385281,
+     "tx": "67c3772494d088e93850a3cac5214eed9057b7b1329b7963037099b42f228892",
+     "nullifier": "0x1241be15b6c1b6357deee9888fb2ac9c1870fb46d48b118f96ff2c3fd01a6760"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-22T14:34:42Z",
+     "ledger": 6385285,
+     "tx": "b734ef6b76eaeda453eb6737c5269f5e5eb996bb7d85f7f33c410dc1e72e2d90",
+     "nullifier": "0x0d37dd4301c504e03aa657a2c18472c5a2cd9c4d7f8f8a5a3e1388f7203afbdf"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-22T14:35:27Z",
+     "ledger": 6385294,
+     "tx": "87ec8f4a016421f45d7f7a0a5b6516f8d31e41fce2665fa45067633181111643",
+     "nullifier": "0x2dabc4e19cbeaf3560d24430c4003bbbd37142d1be40bc7fe41c54fab43ecd6b"
+    }
+   ],
+   "job_ref": {
+    "chain": 4,
+    "contract": "https://localhost:8787",
+    "job_id": "e0caf24f-4b12-4e45-8094-d67fe2f89e08"
+   },
+   "tier": 1,
+   "outcome": 3,
+   "approve": 2,
+   "reject": 2,
+   "abstain": 0,
+   "attestation": {
+    "v": 1,
+    "case_id": "6384320",
+    "job_ref": {
+     "chain": "web2",
+     "contract": "https://localhost:8787",
+     "job_id": "e0caf24f-4b12-4e45-8094-d67fe2f89e08"
+    },
+    "spec_hash": "0x11585f3572ba255cdb287c27e43a66687fbe32648cb7b26302caeafaf9c52b4c",
+    "deliverable_hash": "0x9a1147d99c25fdc1e54855c781d4f256ac097c989a0440e4219acde9b92151f4",
+    "tier": "low",
+    "outcome": "INCONCLUSIVE",
+    "counts": {
+     "approve": 2,
+     "reject": 2,
+     "abstain": 0
+    },
+    "stellar": {
+     "network": "testnet",
+     "contract": "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX",
+     "ledger": 6385271,
+     "tx_hash": "19734d1862c8ad303e91b8c804a08b0620191a27ab0303922f84dbaefc0874cc"
+    },
+    "issued_at": 1797950012,
+    "sig": {
+     "ed25519": "0xe2a1c5be55e99c1325eb7847f67851a4a88fad5ab677c4f8d1949b4ff66c80f2261152eaa4e2d5822c647ca62ac295b1a36e136debfc63155f428330188e6a0d",
+     "secp256k1": "0xd7be2914578e77a8d50895b0d2d56796a5edb02edb7f2612a468774557236291355452a05dc173ddb30c709f68ad7aea023327dcddd4212383861f9cdab033fe1b",
+     "ed25519_pk": "0xb9d7cbd29b720670427be5791081774362ce6ca9f78bb628574952f4c9e0576a",
+     "secp256k1_addr": "0x8026f403a3224dd4783aaab2cf0608241f9aa0aa"
+    }
+   },
+   "links": [
+    {
+     "label": "Case opened on Stellar for this web job",
+     "url": "https://stellar.expert/explorer/testnet/tx/cbef1b024776ccb29cac9d4b01e2221172498cb97eae8e212f1462abe916bb91"
+    }
+   ]
+  },
+  "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX/6384321": {
+   "case_id": "6384321",
+   "contract": "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX",
+   "members": [
+    "GAFP3HBDTJGP2PBNJUZ7AK7KJBPEFNBE7FSJ5DJWO5EJCNINCUSBYXQH",
+    "GBIJNGY44RO2H5JUWGZCDEIC3E2HQIR3RYWMK5QZ54CPNB3L3VJZIFKX",
+    "GDS2CUJO5C6GPUHGS3WECYZU2PTRPVDNY2AWRPJYU2QMOQVDIUXW2XUQ",
+    "GBI7J7KVSTLBKDXQFHGCWSUFS3LSPRM3D6ZPJNSR4R444EFOCMH7NRAQ"
+   ],
+   "phase": "Finalized",
+   "events": [
+    {
+     "type": "opened",
+     "at": "2026-12-22T14:29:37Z",
+     "ledger": 6385224,
+     "tx": "bf247bcc6e705b7eb6d7321f6817ec9b20df30202389c85c0b4a7f250781b941"
+    },
+    {
+     "type": "selected",
+     "at": "2026-12-22T14:29:52Z",
+     "ledger": 6385227,
+     "tx": "b4054fff5691cfd421e40054e0e9d98ecb373c780efbf1911b51798f0f2320a4"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-22T14:29:57Z",
+     "ledger": 6385228,
+     "tx": "cc6b120e5f647c24b6c21d727f486e6d37572427146fe03c860ad238155291d0",
+     "operator": "GBI7J7KVSTLBKDXQFHGCWSUFS3LSPRM3D6ZPJNSR4R444EFOCMH7NRAQ"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-22T14:30:02Z",
+     "ledger": 6385229,
+     "tx": "e5d926d0061678c8c6a207663fd40f679669c86a9f689e5225ce6541fae06d7a",
+     "operator": "GBIJNGY44RO2H5JUWGZCDEIC3E2HQIR3RYWMK5QZ54CPNB3L3VJZIFKX"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-22T14:30:07Z",
+     "ledger": 6385230,
+     "tx": "68a851e0ed1420a9f7e2c327fe5527457ab1670bb901c37acd1c7c0461a49879",
+     "operator": "GAFP3HBDTJGP2PBNJUZ7AK7KJBPEFNBE7FSJ5DJWO5EJCNINCUSBYXQH"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-22T14:30:17Z",
+     "ledger": 6385232,
+     "tx": "dd08c4244aba85348630dced71c5b787fe208f8a7d143e751e8b276a31ef7ad3",
+     "operator": "GDS2CUJO5C6GPUHGS3WECYZU2PTRPVDNY2AWRPJYU2QMOQVDIUXW2XUQ"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-22T14:31:27Z",
+     "ledger": 6385246,
+     "tx": "e22dd6e2d0e579c646515399e837bd66e29664df2abcfdc3bccaf37fde512c99",
+     "nullifier": "0x05dd8a84297e1504ced4b796c0b315d3808688f1533144702e62eee14201fb7b"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-22T14:31:37Z",
+     "ledger": 6385248,
+     "tx": "0867e53fa9630435b99d5bbbd3b0170c9191211e2382001e68eb2c44bda3c7a2",
+     "nullifier": "0x122daff8fa51931b71bd6af9c66efc11a775e0d930c41fb2983467badffc2eb7"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-22T14:31:52Z",
+     "ledger": 6385251,
+     "tx": "e18a14252d7b9a4d12475de9adf8eeaae8a4deb60e5d8de37bf4962315438d9e",
+     "nullifier": "0x1c45baeb45939a408b6688e7d13e9b1a48b9b93521351f2911b9d1ca3f6cdda7"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-22T14:32:17Z",
+     "ledger": 6385256,
+     "tx": "e104f77e6ba163e77139dc135021fd0911e38df54aa3efb26b4623e7b31c9a1f",
+     "nullifier": "0x123edb1a30e8f5d73cf6d7086e2645d488c258f81bb63ef9b08639e7a9085d58"
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-22T14:33:02Z",
+     "ledger": 6385265,
+     "tx": "b23f42500e97c9d7ce665e7c6f8f9dddac2c1db2857c9fa234f96ea9d054c583",
+     "nullifier": "0x1c45baeb45939a408b6688e7d13e9b1a48b9b93521351f2911b9d1ca3f6cdda7",
+     "vote": 0
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-22T14:33:07Z",
+     "ledger": 6385266,
+     "tx": "ab737ca04592a27a44185d3aff474eae16f5d8a15eea001fa51d57b05d930fae",
+     "nullifier": "0x122daff8fa51931b71bd6af9c66efc11a775e0d930c41fb2983467badffc2eb7",
+     "vote": 1
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-22T14:33:27Z",
+     "ledger": 6385270,
+     "tx": "c887ce59efe48589fa2805280ff55628b36923f4dbf1be71c4df293edf08810a",
+     "nullifier": "0x05dd8a84297e1504ced4b796c0b315d3808688f1533144702e62eee14201fb7b",
+     "vote": 0
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-22T14:33:32Z",
+     "ledger": 6385271,
+     "tx": "96ec0d25ea06dcfd0b20d0e7c88aa5666211e955c9702a29f6f2f68f78324b4a",
+     "nullifier": "0x123edb1a30e8f5d73cf6d7086e2645d488c258f81bb63ef9b08639e7a9085d58",
+     "vote": 1
+    },
+    {
+     "type": "verdict",
+     "at": "2026-12-22T14:33:42Z",
+     "ledger": 6385273,
+     "tx": "f83c0e5f8d8646f453751607f415cfc24941b71bb6e4b65880649312c1674520"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-22T14:34:12Z",
+     "ledger": 6385279,
+     "tx": "6024ee158789b888e18eb8754d38a02c0f3c6120ada6d2a6bd94ac1fb56fe333",
+     "nullifier": "0x123edb1a30e8f5d73cf6d7086e2645d488c258f81bb63ef9b08639e7a9085d58"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-22T14:34:47Z",
+     "ledger": 6385286,
+     "tx": "8eace9574324ba4d3ebff50ad0263594afc3c64e92db9367be2e17f83cc38f76",
+     "nullifier": "0x1c45baeb45939a408b6688e7d13e9b1a48b9b93521351f2911b9d1ca3f6cdda7"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-22T14:34:57Z",
+     "ledger": 6385288,
+     "tx": "43883e6395918ee4c24e7ed4cdb19814f7758bee1db4be707d031a4409f49464",
+     "nullifier": "0x122daff8fa51931b71bd6af9c66efc11a775e0d930c41fb2983467badffc2eb7"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-22T14:35:07Z",
+     "ledger": 6385290,
+     "tx": "523728c397943e66181e50e49a084c9700e61a0c14781915769b8928922585e8",
+     "nullifier": "0x05dd8a84297e1504ced4b796c0b315d3808688f1533144702e62eee14201fb7b"
+    }
+   ],
+   "job_ref": {
+    "chain": 1,
+    "contract": "CB4SXV4HCLX267OFUT5RQURGKZ2ITKSWYQKKHM36BPWSXBJ34YWT4U7Y",
+    "job_id": "4"
+   },
+   "tier": 1,
+   "outcome": 3,
+   "approve": 2,
+   "reject": 2,
+   "abstain": 0,
+   "attestation": {
+    "v": 1,
+    "case_id": "6384321",
+    "job_ref": {
+     "chain": "stellar-testnet",
+     "contract": "CB4SXV4HCLX267OFUT5RQURGKZ2ITKSWYQKKHM36BPWSXBJ34YWT4U7Y",
+     "job_id": "4"
+    },
+    "spec_hash": "0x45332d03bcc42cfd4becdb552d8696b182acb05b2b767591a146b55361eb79f1",
+    "deliverable_hash": "0xda1c0eba9739409ecc3e439875a82c6baef09e9c6b88010cc32423dd15aa96a8",
+    "tier": "low",
+    "outcome": "INCONCLUSIVE",
+    "counts": {
+     "approve": 2,
+     "reject": 2,
+     "abstain": 0
+    },
+    "stellar": {
+     "network": "testnet",
+     "contract": "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX",
+     "ledger": 6385273,
+     "tx_hash": "f83c0e5f8d8646f453751607f415cfc24941b71bb6e4b65880649312c1674520"
+    },
+    "issued_at": 1797950027,
+    "sig": {
+     "ed25519": "0xf8884001e1e868a11a1afc5746eb5f76d4e9bbfb863e97d5ae8078abef4c796bb0221beac397dc2e25f4ee5659d995c54ac5d7fad7683244c4fc8ca74d140c00",
+     "secp256k1": "0x707831f70b06131c1415832cb29e05ea7a412a019437caedf357494adf36435719fa16ffdc83b4e4c1eedd9d490e6664b7fa37276fe82ae930fda1ef9884e5e01b",
+     "ed25519_pk": "0xb9d7cbd29b720670427be5791081774362ce6ca9f78bb628574952f4c9e0576a",
+     "secp256k1_addr": "0x8026f403a3224dd4783aaab2cf0608241f9aa0aa"
+    }
+   },
+   "links": [
+    {
+     "label": "Job 4 created",
+     "url": "https://stellar.expert/explorer/testnet/tx/f793b64c52d399e1d628c98911c23b7743199248fa01567052c206e9e79a25ff"
+    },
+    {
+     "label": "Buyer deposited 5 XLM and the judges’ fee",
+     "url": "https://stellar.expert/explorer/testnet/tx/855c0cb7519ec3da91f31425af036a003570c874bf33e7a3c586a82af203a141"
+    },
+    {
+     "label": "Seller delivered the work",
+     "url": "https://stellar.expert/explorer/testnet/tx/bf247bcc6e705b7eb6d7321f6817ec9b20df30202389c85c0b4a7f250781b941"
+    },
+    {
+     "label": "Buyer refunded 5 XLM",
+     "url": "https://stellar.expert/explorer/testnet/tx/6bae28013cfaea62c82cfe841ddb4bdcb78af0c12e3ce095011f743efedf32af"
+    }
+   ]
+  },
+  "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX/6384322": {
+   "case_id": "6384322",
+   "contract": "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX",
+   "members": [
+    "GDS2CUJO5C6GPUHGS3WECYZU2PTRPVDNY2AWRPJYU2QMOQVDIUXW2XUQ",
+    "GAFP3HBDTJGP2PBNJUZ7AK7KJBPEFNBE7FSJ5DJWO5EJCNINCUSBYXQH",
+    "GBIJNGY44RO2H5JUWGZCDEIC3E2HQIR3RYWMK5QZ54CPNB3L3VJZIFKX",
+    "GBI7J7KVSTLBKDXQFHGCWSUFS3LSPRM3D6ZPJNSR4R444EFOCMH7NRAQ"
+   ],
+   "phase": "Finalized",
+   "events": [
+    {
+     "type": "opened",
+     "at": "2026-12-22T14:29:52Z",
+     "ledger": 6385227,
+     "tx": "68a047e748bff7aab820f52b0e8f9a4679f7c9a4838dae416f762112bf0e77d3"
+    },
+    {
+     "type": "selected",
+     "at": "2026-12-22T14:30:12Z",
+     "ledger": 6385231,
+     "tx": "3a6bd57a4864d8b127ab34bbb83910cf1715bdbdd805ba0ff662c3c6a84ffb34"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-22T14:30:27Z",
+     "ledger": 6385234,
+     "tx": "3fdbcb1faa5b4f38aac84aef17915db913bce6609ebbca035e5e2355c7253e4b",
+     "operator": "GBIJNGY44RO2H5JUWGZCDEIC3E2HQIR3RYWMK5QZ54CPNB3L3VJZIFKX"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-22T14:30:32Z",
+     "ledger": 6385235,
+     "tx": "c9d5bf208178f6780298ae80fc7f2415679a13f3d8ebc26f565c22ac039609b2",
+     "operator": "GAFP3HBDTJGP2PBNJUZ7AK7KJBPEFNBE7FSJ5DJWO5EJCNINCUSBYXQH"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-22T14:30:37Z",
+     "ledger": 6385236,
+     "tx": "5f52995a8b51d61d5dd1f247cbb00f8237f3322828c92da6f5f58b9cc8254237",
+     "operator": "GBI7J7KVSTLBKDXQFHGCWSUFS3LSPRM3D6ZPJNSR4R444EFOCMH7NRAQ"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-22T14:31:02Z",
+     "ledger": 6385241,
+     "tx": "d52c54d9b2af79a2dc297ba4b38f0a449182a84504a603c92da88daba1ed8258",
+     "operator": "GDS2CUJO5C6GPUHGS3WECYZU2PTRPVDNY2AWRPJYU2QMOQVDIUXW2XUQ"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-22T14:32:07Z",
+     "ledger": 6385254,
+     "tx": "e2c061b7900899a6209ebd033822a085d0ebe24d8efaf52fd7c35bde8983c594",
+     "nullifier": "0x1fed3e6d402990fcf9e86bc50453e2a6111a86450e5348a5b9e71ef22d05b5da"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-22T14:32:32Z",
+     "ledger": 6385259,
+     "tx": "a2d79ac1c41936b75336b26f0b0eb0522236b1153f503cce80876a7e2916516e",
+     "nullifier": "0x002047fea4aeb66042ff69240af06076e1f8ac9e8d6b3a677b0143dd947f4ccf"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-22T14:32:37Z",
+     "ledger": 6385260,
+     "tx": "0a35081ccc81efb84f64ed2238a96c3626f905742d34f20e198d397330264bbb",
+     "nullifier": "0x1373d8a846b96b4341a29ecba072bc3e9a85c2abb2e44cf3c46ff0f8f452c2d7"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-22T14:32:57Z",
+     "ledger": 6385264,
+     "tx": "66d88be32961d7fd0458914192ba7dd5c7fb01d1a4e721a0f0eff24b519f2c53",
+     "nullifier": "0x03719605d03c33300ec9cae28ef583b4698fe02420993f6baa212e383c01e3c9"
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-22T14:33:52Z",
+     "ledger": 6385275,
+     "tx": "90b918137a65426999793043c8d293e00ccd89e99f5545511aaee26c60769155",
+     "nullifier": "0x1fed3e6d402990fcf9e86bc50453e2a6111a86450e5348a5b9e71ef22d05b5da",
+     "vote": 0
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-22T14:34:22Z",
+     "ledger": 6385281,
+     "tx": "48759d6056bb7bb3348b44a7c006afe3976fb052c8af7d139c669a446e4781a0",
+     "nullifier": "0x03719605d03c33300ec9cae28ef583b4698fe02420993f6baa212e383c01e3c9",
+     "vote": 0
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-22T14:34:27Z",
+     "ledger": 6385282,
+     "tx": "0dee8cbcc8d7d382a6fa99ceac7d1619ef8ec2a5cc93e25cbb55f8e2bc8b454b",
+     "nullifier": "0x002047fea4aeb66042ff69240af06076e1f8ac9e8d6b3a677b0143dd947f4ccf",
+     "vote": 1
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-22T14:34:37Z",
+     "ledger": 6385284,
+     "tx": "f4210ae3432e2f038a4245a293d3999a2639a594824304586bc2ceb3a6ac2eec",
+     "nullifier": "0x1373d8a846b96b4341a29ecba072bc3e9a85c2abb2e44cf3c46ff0f8f452c2d7",
+     "vote": 0
+    },
+    {
+     "type": "verdict",
+     "at": "2026-12-22T14:34:57Z",
+     "ledger": 6385288,
+     "tx": "f8cfd6226ab43e5f2ff941fb39a7e06dee66649fb041bc63cd84bccaf36f75ac"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-22T14:35:17Z",
+     "ledger": 6385292,
+     "tx": "e1b981562ad0bf622a9acb5ccf7eae3b5c0951bbc7bb2a0fe8b894b9bd46c114",
+     "nullifier": "0x03719605d03c33300ec9cae28ef583b4698fe02420993f6baa212e383c01e3c9"
+    }
+   ],
+   "job_ref": {
+    "chain": 2,
+    "contract": "0xd86ade5506fe3d2ccbfb82deea5274aba3726c3e",
+    "job_id": "3"
+   },
+   "tier": 1,
+   "outcome": 2,
+   "approve": 1,
+   "reject": 3,
+   "abstain": 0,
+   "attestation": {
+    "v": 1,
+    "case_id": "6384322",
+    "job_ref": {
+     "chain": "base-sepolia",
+     "contract": "0xd86ade5506fe3d2ccbfb82deea5274aba3726c3e",
+     "job_id": "3"
+    },
+    "spec_hash": "0xd8cb2ad81006fb5696f2d18cc1e17b132244df0b2e11350e4379f71f329c4567",
+    "deliverable_hash": "0xada5fdae744d5acb724402fffe01dd469f986c4eac8b23598fc48f7a15fb62cd",
+    "tier": "low",
+    "outcome": "FAIL",
+    "counts": {
+     "approve": 1,
+     "reject": 3,
+     "abstain": 0
+    },
+    "stellar": {
+     "network": "testnet",
+     "contract": "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX",
+     "ledger": 6385288,
+     "tx_hash": "f8cfd6226ab43e5f2ff941fb39a7e06dee66649fb041bc63cd84bccaf36f75ac"
+    },
+    "issued_at": 1797950097,
+    "sig": {
+     "ed25519": "0xab44e79ad7281322997586764d52721cadd6588370d1685cf03f4c17eb9b5fc4d20d81381c58858524a16a919ed49a0d2a8bb515f75f93ab6e291e736da2b509",
+     "secp256k1": "0x9a1886b860fdca567d51fa4b35742248a67b683884f5a96732e825551c644f9d58828de68a8bdba9f2d142e67aae69c272f4d35df96cb7bbb032bbd2da338f5a1b",
+     "ed25519_pk": "0xb9d7cbd29b720670427be5791081774362ce6ca9f78bb628574952f4c9e0576a",
+     "secp256k1_addr": "0x8026f403a3224dd4783aaab2cf0608241f9aa0aa"
+    }
+   },
+   "links": [
+    {
+     "label": "Job 3 created on Base",
+     "url": "https://sepolia.basescan.org/tx/0x83f56f22b585b8fdeb7e13646db240e87d4fa0a4325481ea995bed70ef6af6b5"
+    },
+    {
+     "label": "Buyer agent put the money in escrow",
+     "url": "https://sepolia.basescan.org/tx/0x7419180875feb32e3b48645a3087948efed51bf12e01a2e9e32200885d2f12f8"
+    },
+    {
+     "label": "Seller agent delivered the work",
+     "url": "https://sepolia.basescan.org/tx/0xfd594f8dfec0d5a0dd8e0ec2e70b01b7968ada626c7644f82c720ac51a00366f"
+    },
+    {
+     "label": "Case opened on Stellar for this Base job",
+     "url": "https://stellar.expert/explorer/testnet/tx/68a047e748bff7aab820f52b0e8f9a4679f7c9a4838dae416f762112bf0e77d3"
+    },
+    {
+     "label": "Buyer agent refunded 5 test USDC on Base",
+     "url": "https://sepolia.basescan.org/tx/0x2e741251c2367a6fb0112d0ed15c0054d705898bcf74e04218b53c184567e55e"
     }
    ]
   }

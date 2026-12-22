@@ -9,7 +9,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { rpc } from '@stellar/stellar-sdk';
 import type { Attestation } from '@evalnet/attestation';
-import { loadDeployments, RECORDED_CASES } from '../src/deployments.js';
+import { loadDeployments, readLiveRun, RECORDED_CASES } from '../src/deployments.js';
 import { loadHistory, readEvents, saveHistory } from '../src/history.js';
 
 const gatewayUrl = process.env['EVALNET_GATEWAY_URL'] ?? 'http://127.0.0.1:8787';
@@ -54,6 +54,8 @@ for (const c of Object.values(history.cases)) {
     ...basescan('Work submitted on Base', job?.['submit_tx']),
     ...basescan('Settlement on Base', job?.['settle_tx']),
   ];
+  const lane = readLiveRun()?.lanes.find((l) => l.case_id === c.case_id);
+  for (const s of lane?.steps ?? []) if (s.url !== undefined) links.push({ label: s.text, url: s.url });
   if (links.length > 0) c.links = links;
   // Sample jobs: the gateway keeps their links.
   const shown = await get(`/v1/cases/${c.case_id}`);

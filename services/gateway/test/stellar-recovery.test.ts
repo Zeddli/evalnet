@@ -312,3 +312,29 @@ describe('reveal_seed durable submission recovery', () => {
     expect(h.store.getReveal('9')!.gateway_submission).toBeUndefined();
   });
 });
+
+it('sends one transaction at a time, so two cases never share a sequence number', async () => {
+  const keypair = Keypair.random();
+  const fake = new FakeRpc(keypair.publicKey());
+  let confirmed = 100;
+  // Like the network: the account only moves on once a transaction is confirmed.
+  fake.getAccount = async () => new Account(keypair.publicKey(), String(confirmed));
+  fake.lookupImpl = async () => {
+    confirmed += 1;
+    return success();
+  };
+  const submitter = new StellarSubmitter({
+    rpcUrl: 'https://rpc.invalid',
+    passphrase: PASSPHRASE,
+    caseManagerId: StrKey.encodeContract(Buffer.alloc(32, 1)),
+    secret: keypair.secret(),
+    server: fake as unknown as rpc.Server,
+  });
+  const reveal = (caseId: string, beforeSend?: () => void) =>
+    submitter.revealSeed(caseId, 2, new Uint8Array(32), beforeSend);
+  const refused = reveal('1', () => {
+    throw new Error('store is full');
+  });
+  await Promise.all([expect(refused).rejects.toThrow('store is full'), reveal('2'), reveal('3')]);
+  expect(fake.sent.map((tx) => tx.sequence)).toEqual(['101', '102']);
+});

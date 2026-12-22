@@ -34,7 +34,15 @@ their ids are read from `deployments/`.
 3. For each evaluator, copy `nodes/<x>.env.example` to `nodes/<x>.env`, then register it:
    `pnpm -C services/evaluator node:register` with that file loaded.
 4. `scripts/run-gateway.sh`, then `scripts/run-nodes.sh`. Both take `stop`. Logs are in `.run/`.
-5. Open http://localhost:8787 and use **Try a case**, or buy an evaluation from the terminal: `pnpm -C services/gateway mcp:live` (web), `escrow:live [good|bad]` (Stellar) or `base:live` (Base).
+5. Open http://localhost:8787 and use **Try a case**, or run agents on Base, Stellar and the web at once and watch them on **Live run**:
+
+```bash
+EVALNET_WALLET_SECRET=$(stellar keys secret evalnet-buyer) pnpm -C services/gateway agents:live
+```
+
+   Name `base`, `stellar` or `web2` after it to run fewer. The Base and web2 jobs each cost 0.5 test USDC. For a fault drill,
+   start the nodes with `FAULTY_NODE=<x> scripts/run-nodes.sh` (node x then casts the opposite of what it judged) and add
+   `--faulty-judge` to the command. Do not publish which node it was: that would tie its account to its ballots.
 
 A case takes about three to ten minutes, depending on the models.
 

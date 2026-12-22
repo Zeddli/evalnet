@@ -7,6 +7,8 @@
 #
 #   scripts/run-nodes.sh          start e f g h (the four registered demo nodes)
 #   scripts/run-nodes.sh c e      start a subset
+#   FAULTY_NODE=<x> scripts/run-nodes.sh
+#                                 fault drill: node x casts the opposite of what it judged
 #   scripts/run-nodes.sh stop     stop the nodes this script started
 #   scripts/run-nodes.sh withdraw e --to <address> [...]
 #                                 withdraw node e's private payouts (safe while it runs)
@@ -67,6 +69,7 @@ load_node_env() {
   if [ "${EVALNET_MODEL_BACKEND:-}" = "openrouter" ]; then
     OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-$OPENROUTER_KEY}"
   fi
+  [ "${FAULTY_NODE:-}" != "$1" ] || EVALNET_FAULTY_JUDGE=1
   set +a
 }
 

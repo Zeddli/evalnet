@@ -81,6 +81,7 @@ export async function submitJob(o: {
   deliverableHash: string;
   budget: bigint;
   expiredAt: bigint;
+  onStep?: (text: string, tx: Hex) => void;
 }): Promise<{ jobId: bigint; submitTx: Hex }> {
   const { client, provider, commerce } = o;
   const C = 'AgenticCommerce';
@@ -94,10 +95,13 @@ export async function submitJob(o: {
   ]);
   const [event] = parseEventLogs({ abi: artifact(C).abi, eventName: 'JobCreated', logs: created.logs });
   const jobId = (event as unknown as { args: { jobId: bigint } }).args.jobId;
+  o.onStep?.(`Job ${jobId} created on Base`, created.transactionHash);
   await provider.call(C, commerce, 'setBudget', [jobId, o.budget, '0x']);
   await client.call('TestUSDC', o.usdc, 'mint', [client.address, o.budget]);
   await client.call('TestUSDC', o.usdc, 'approve', [commerce, o.budget]);
-  await client.call(C, commerce, 'fund', [jobId, '0x']);
+  const funded = await client.call(C, commerce, 'fund', [jobId, '0x']);
+  o.onStep?.('Buyer agent put the money in escrow', funded.transactionHash);
   const submitted = await provider.call(C, commerce, 'submit', [jobId, o.deliverableHash, '0x']);
+  o.onStep?.('Seller agent delivered the work', submitted.transactionHash);
   return { jobId, submitTx: submitted.transactionHash };
 }

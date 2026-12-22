@@ -8,6 +8,33 @@ const file = (name: string): string =>
 const read = (name: string) => JSON.parse(readFileSync(file(name), 'utf8')) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export const RECORDED_CASES = file('cases.json');
+export const LIVE_RUN = file('live-run.json');
+
+export interface LiveLane {
+  id: 'base' | 'stellar' | 'web2';
+  place: string;
+  buyer: string;
+  seller: string;
+  title: string;
+  criteria: string[];
+  work: string;
+  status: 'running' | 'paid' | 'refunded' | 'passed' | 'rejected' | 'inconclusive' | 'failed';
+  steps: { text: string; at: string; url?: string }[];
+  case_id?: string;
+}
+
+/** Agents in several places using one committee: written by scripts/agents-live.ts. */
+export interface LiveRun {
+  started_at: string;
+  /** One of the four judges was set to cast the opposite of what it judged. */
+  faulty_judge: boolean;
+  /** Added by hand when the run needs explaining. */
+  note?: string;
+  lanes: LiveLane[];
+}
+
+export const readLiveRun = (path = LIVE_RUN): LiveRun | undefined =>
+  existsSync(path) ? (JSON.parse(readFileSync(path, 'utf8')) as LiveRun) : undefined;
 
 export function loadDeployments() {
   const d = read('testnet.json');
@@ -37,6 +64,7 @@ export function loadDeployments() {
             base: {
               commerce: base['commerce'].address,
               evaluator: base['evaluator'].address,
+              usdc: base['usdc'].address,
             },
           }),
       evaluators: [

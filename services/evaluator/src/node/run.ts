@@ -178,6 +178,30 @@ export type ProcessResult =
   | { outcome: 'bond_failed' | 'fetch_failed' | 'judge_failed'; error: string }
   | { outcome: 'skipped'; reason: string };
 
+/** Post the bond of a selected case. Returns the redacted error, if any. */
+async function bondCase(rt: NodeRuntime, caseId: bigint): Promise<string | undefined> {
+  const log = rt.log ?? (() => {});
+  if (rt.keystore.getCase(caseId)?.status !== 'selected') return undefined;
+  try {
+    const { txHash } = await postBond({
+      server: rt.server,
+      networkPassphrase: rt.config.STELLAR_NETWORK_PASSPHRASE,
+      caseManagerId: rt.config.CASE_MANAGER_ID,
+      keypair: rt.keypair,
+      caseId,
+      log,
+    });
+    rt.keystore.markBonded(caseId);
+    await rt.keystore.save();
+    log(`case ${caseId}: bond posted${txHash ? ` (tx ${txHash})` : ' (already bonded)'}`);
+    return undefined;
+  } catch (e) {
+    const err = redact((e as Error).message, rt.secrets);
+    log(`case ${caseId}: bond failed: ${err}`);
+    return err;
+  }
+}
+
 /**
  * Take one recorded case as far as H2a goes: bond → fetch → judge → store
  * vote. Restart-safe: each stage is idempotent or guarded by keystore
@@ -185,32 +209,13 @@ export type ProcessResult =
  */
 export async function processCase(rt: NodeRuntime, caseId: bigint): Promise<ProcessResult> {
   const log = rt.log ?? (() => {});
-  let record = rt.keystore.getCase(caseId);
-  if (!record) {
+  if (!rt.keystore.getCase(caseId)) {
     return { outcome: 'skipped', reason: 'case not recorded' };
   }
 
-  // --- bond ---
-  if (record.status === 'selected') {
-    try {
-      const { txHash } = await postBond({
-        server: rt.server,
-        networkPassphrase: rt.config.STELLAR_NETWORK_PASSPHRASE,
-        caseManagerId: rt.config.CASE_MANAGER_ID,
-        keypair: rt.keypair,
-        caseId,
-        log,
-      });
-      rt.keystore.markBonded(caseId);
-      await rt.keystore.save();
-      log(`case ${caseId}: bond posted${txHash ? ` (tx ${txHash})` : ' (already bonded)'}`);
-    } catch (e) {
-      const err = redact((e as Error).message, rt.secrets);
-      log(`case ${caseId}: bond failed: ${err}`);
-      return { outcome: 'bond_failed', error: err };
-    }
-  }
-  record = rt.keystore.getCase(caseId)!;
+  const bondError = await bondCase(rt, caseId);
+  if (bondError !== undefined) return { outcome: 'bond_failed', error: bondError };
+  const record = rt.keystore.getCase(caseId)!;
   if (record.status !== 'bonded' || record.vote !== undefined) {
     return { outcome: 'skipped', reason: `status ${record.status}` };
   }
@@ -285,6 +290,11 @@ export async function processCase(rt: NodeRuntime, caseId: bigint): Promise<Proc
     return { outcome: 'judge_failed', error: err };
   }
 
+  if (rt.config.EVALNET_FAULTY_JUDGE === '1') {
+    vote = vote === 1 ? 0 : 1;
+    log(`case ${caseId}: FAULT DRILL, casting the opposite vote`);
+  }
+
   // --- store vote (H2b picks it up) ---
   await storeVote(rt, caseId, vote);
   return { outcome: 'judged', vote, via: 'judge' };
@@ -306,6 +316,14 @@ export function pendingCases(rt: NodeRuntime): bigint[] {
   return out.sort((a, b) => (a < b ? -1 : 1));
 }
 
+/** Bond every new case before judging any: the bond window is short, a model can be slow. */
+async function workCases(rt: NodeRuntime): Promise<void> {
+  const pending = pendingCases(rt);
+  for (const caseId of pending) await bondCase(rt, caseId);
+  for (const caseId of pending) await processCase(rt, caseId);
+  await processPhases(rt);
+}
+
 /** One full poll+work cycle (exported for tests). */
 export async function runCycle(rt: NodeRuntime): Promise<void> {
   await pollOnce({
@@ -315,10 +333,7 @@ export async function runCycle(rt: NodeRuntime): Promise<void> {
     caseManagerId: rt.config.CASE_MANAGER_ID,
     log: rt.log,
   });
-  for (const caseId of pendingCases(rt)) {
-    await processCase(rt, caseId);
-  }
-  await processPhases(rt);
+  await workCases(rt);
 }
 
 /**
@@ -348,12 +363,7 @@ export async function main(): Promise<void> {
     },
     {
       pollMs: config.POLL_MS,
-      onCycle: async () => {
-        for (const caseId of pendingCases(rt)) {
-          await processCase(rt, caseId);
-        }
-        await processPhases(rt);
-      },
+      onCycle: () => workCases(rt),
     },
   );
 }

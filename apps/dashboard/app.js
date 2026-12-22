@@ -43,8 +43,39 @@ const out = (url, ...text) =>
     : h('span', null, ...text);
 const tx = (hash, text) => out(`${EXPLORER}/tx/${hash}`, text);
 
+/** Committee size and votes needed per tier: n = 3f + 1 judges, 2f + 1 votes. */
+const BFT = { 1: [4, 3, 1], 2: [7, 5, 2], 3: [10, 7, 3] };
+
+/** The committee's seats. A seat is a ballot in the order it was sealed, never a named judge. */
+function votePanel(c) {
+  const [size, needed, faults] = BFT[c.tier] ?? BFT[1];
+  const sealed = c.events.filter((e) => e.type === 'committed');
+  const opened = c.events.filter((e) => e.type === 'revealed');
+  const seats = Array.from({ length: Math.max(size, c.members.length) }, (_, i) => {
+    const vote = opened.find((e) => e.nullifier === sealed[i]?.nullifier)?.vote;
+    const [text, cls] =
+      vote === 1 ? ['Approve', 'pass'] : vote === 0 ? ['Reject', 'fail'] : sealed[i] ? ['Sealed', 'sealed'] : ['Waiting', ''];
+    return h('li', { class: cls }, text);
+  });
+  const most = Math.max(c.approve ?? 0, c.reject ?? 0);
+  const odd = opened.length - most;
+  let line = `${sealed.length} of ${size} votes sealed. ${needed} matching votes decide.`;
+  if (c.outcome === 1 || c.outcome === 2) {
+    line = `${most} of ${size} agree, and ${needed} are enough: ${c.outcome === 1 ? 'the work passes' : 'the work fails'}.`;
+    if (odd > 0) line += odd === 1 ? ' The judge that disagreed lost its bond.' : ` The ${odd} judges that disagreed lost their bonds.`;
+  } else if (c.outcome === 3) line = `No side reached ${needed} votes, so nothing is approved.`;
+  else if (c.phase === 'Cancelled') line = 'The case was cancelled.';
+  else if (sealed.length === 0) line = c.members.length === 0 ? 'Drawing the judges.' : `${size} judges are reading the work. ${needed} matching votes decide.`;
+  return { size, needed, faults, node: h('div', { class: 'bft' }, h('ol', { class: 'seats', 'aria-label': 'Votes' }, seats), h('p', null, line)) };
+}
+
+/** The draw must happen within 24 ledgers, about two minutes. After ten it never will. */
+const DRAW_OVER_MS = 10 * 60_000;
+
 function verdictTag(c) {
-  const [text, cls] = OUTCOMES[c.outcome] ?? [PHASES[c.phase] ?? c.phase, ''];
+  const opened = c.opened_at ?? c.events?.[0]?.at;
+  const expired = c.phase === 'Seeding' && Date.now() - Date.parse(opened) > DRAW_OVER_MS;
+  const [text, cls] = OUTCOMES[c.outcome] ?? [expired ? 'Expired before the draw' : (PHASES[c.phase] ?? c.phase), ''];
   return h('span', { class: `tag ${cls}` }, text);
 }
 const table = (label, heads, rows) =>
@@ -77,13 +108,14 @@ async function casesPage() {
     ),
   );
   return [
-    h('h1', null, 'Was the work done? Independent AI judges decide.'),
+    h('h1', null, 'One evaluation layer for AI agents on any chain'),
     h(
       'p',
       { class: 'muted' },
-      'Each case is one delivery, checked against its brief by a randomly drawn committee of AI models. ' +
-        'They vote in secret, and the result pays or refunds the job. Every case below ran on testnet.',
+      'Each case is one delivery from an agent on Base, Stellar or the web. A randomly drawn committee of AI judges ' +
+        'votes on it in secret, and Stellar counts the votes. Every case below ran on testnet.',
     ),
+    h('p', null, h('a', { href: '#/live' }, 'See agents in three places use it at once')),
     rows.length === 0
       ? h('p', null, 'No cases yet.')
       : table('Cases', ['Case', 'Verdict', 'Votes', 'Job on', 'Opened'], rows),
@@ -125,6 +157,7 @@ async function casePage(id) {
     );
   });
   const verdict = first('verdict');
+  const bft = votePanel(c);
   const end = verdict ?? first('cancelled');
 
   return [
@@ -154,6 +187,9 @@ async function casePage(id) {
       step('Votes opened', of('revealed'), (e) => `${e.length} of ${c.members.length}`),
       step(c.phase === 'Cancelled' ? 'Cancelled' : 'Verdict', end ? [end] : [], ([e]) => tx(e.tx, time(e))),
     ),
+    h('h2', null, 'How the judges reached it'),
+    h('div', { class: 'panel vote' }, bft.node,
+      h('p', { class: 'muted' }, `With ${bft.size} judges, ${bft.faults} can be wrong, offline or bribed and the honest majority still decides.`)),
     h('h2', null, 'Ballots'),
     h(
       'p',
@@ -190,6 +226,48 @@ async function casePage(id) {
           : undefined,
       ),
     ),
+  ];
+}
+
+const LANE_STATUS = {
+  running: ['Running', ''],
+  paid: ['Seller paid', 'pass'],
+  refunded: ['Buyer refunded', 'fail'],
+  passed: ['Signed: pass', 'pass'],
+  rejected: ['Signed: fail', 'fail'],
+  inconclusive: ['Signed: inconclusive', ''],
+  failed: ['Stopped by an error', ''],
+};
+
+async function livePage() {
+  const run = await api('/v1/live');
+  const cases = await Promise.all(
+    run.lanes.map((l) => (l.case_id ? api(`/v1/cases/${encodeURIComponent(l.case_id)}`).catch(() => undefined) : undefined)),
+  );
+  return [
+    h('h1', null, 'Agents in different places, one set of judges'),
+    h('p', { class: 'muted' },
+      'Each buyer agent hired a seller agent where it lives. All the work goes to the same judges, ' +
+        'Stellar counts the votes, and the verdict goes back to each place.'),
+    run.faulty_judge
+      ? h('p', { class: 'panel note' }, h('strong', null, 'Fault drill: '), 'one of the four judges is set to vote the wrong way on every job.', run.note ? ` ${run.note}` : undefined)
+      : undefined,
+    h('div', { class: 'lanes' }, run.lanes.map((l, i) => {
+      const [text, cls] = LANE_STATUS[l.status] ?? [l.status, ''];
+      return h('section', { class: 'panel lane' },
+        h('h2', null, l.place),
+        h('p', null, `${l.buyer} hires ${l.seller}`),
+        h('h3', null, l.title),
+        h('blockquote', null, l.work),
+        h('h3', null, 'Judges'),
+        cases[i] ? votePanel(cases[i]).node : h('p', { class: 'muted' }, l.status === 'failed' ? 'No case was opened.' : 'No case yet.'),
+        h('p', { class: 'outcome' }, h('span', { class: `tag ${cls}` }, text), ' ',
+          cases[i] ? h('a', { href: `#/case/${encodeURIComponent(l.case_id)}` }, 'See the case') : undefined),
+        h('h3', null, 'What happened'),
+        h('ol', { class: 'events' }, l.steps.map((s) => h('li', null, s.url ? out(s.url, s.text) : s.text))));
+    })),
+    h('p', { class: 'muted' },
+      `Started ${when(run.started_at)}. The agents are scripts with fixed work. The payments, votes and settlements are real testnet transactions.`),
   ];
 }
 
@@ -356,6 +434,7 @@ async function render(focus) {
   let content;
   try {
     if (page === 'case' && arg) content = await casePage(arg);
+    else if (page === 'live') content = await livePage();
     else if (page === 'try') content = await tryPage(arg);
     else if (page === 'evaluators') content = await evaluatorsPage();
     else if (page === 'check') content = await checkPage(arg);
@@ -366,7 +445,7 @@ async function render(focus) {
   }
   if (mine !== shown) return; // the user has moved on
   main.replaceChildren(...content.flat(Infinity).filter(Boolean));
-  const current = { try: '#/try', evaluators: '#/evaluators', check: '#/check' }[page] ?? '#/';
+  const current = { live: '#/live', try: '#/try', evaluators: '#/evaluators', check: '#/check' }[page] ?? '#/';
   for (const a of document.querySelectorAll('nav a')) {
     if (a.getAttribute('href') === current) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');

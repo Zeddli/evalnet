@@ -8,6 +8,7 @@ import express, { type Request, type Response, Router } from 'express';
 import type { rpc } from '@stellar/stellar-sdk';
 import { AttestationSchema, Chain, Outcome, Tier, verifyAttestation } from '@evalnet/attestation';
 import { bytesToHex } from '@evalnet/evaluator';
+import { readLiveRun } from './deployments.js';
 import type { CaseHistory, HistoryData } from './history.js';
 import { type ChainCase, readCase } from './verdicts.js';
 
@@ -84,6 +85,11 @@ export function explorerRouter(deps: ExplorerDeps): Router {
 
   router.get('/v1/info', (_req: Request, res: Response) => {
     res.json(deps.info);
+  });
+  router.get('/v1/live', (_req: Request, res: Response) => {
+    const run = readLiveRun();
+    if (run === undefined) res.status(404).json({ error: { code: 'not_found', message: 'no live run yet' } });
+    else res.json(run);
   });
   router.get('/v1/cases', (_req: Request, res: Response) => {
     res.json({

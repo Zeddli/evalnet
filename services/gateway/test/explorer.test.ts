@@ -9,7 +9,7 @@ import express from 'express';
 import request from 'supertest';
 import { expect, it } from 'vitest';
 import { checkAttestation, explorerRouter, type VerifyDeps } from '../src/explorer.js';
-import { loadDeployments, RECORDED_CASES } from '../src/deployments.js';
+import { loadDeployments, readLiveRun, RECORDED_CASES } from '../src/deployments.js';
 import { applyEvent, type HistoryData, loadHistory, readEvents, saveHistory } from '../src/history.js';
 import { TrialRunner } from '../src/trial.js';
 import type { ChainCase } from '../src/verdicts.js';
@@ -159,6 +159,16 @@ it('every recorded attestation verifies with the published keys', async () => {
     expect(await checkAttestation(c.attestation, { keys, caseManagers })).toMatchObject({ valid: true });
     expect(c.attestation!.counts).toEqual({ approve: c.approve, reject: c.reject, abstain: c.abstain });
   }
+});
+
+it('serves the recorded cross-chain run, whose cases are all recorded', async () => {
+  const app = express().use(explorerRouter({ history: loadHistory(RECORDED_CASES), info: {} }));
+  const res = await request(app).get('/v1/live').expect(200);
+  expect(res.body).toEqual(readLiveRun());
+  expect(readLiveRun('/nonexistent.json')).toBeUndefined();
+  const lanes = res.body.lanes as { id: string; case_id: string; steps: { url?: string }[] }[];
+  expect(lanes.map((l) => l.id)).toEqual(['base', 'stellar', 'web2']);
+  for (const l of lanes) await request(app).get(`/v1/cases/${l.case_id}`).expect(200);
 });
 
 it('runs one sample job at a time and frees the slot when it ends', async () => {

@@ -114,6 +114,8 @@ export class StellarSubmitter implements CaseSubmitter {
   private readonly contractId: string;
   /** Base tx fee in stroops; simulation tops the resource fee up. */
   private readonly baseFee = '1000000';
+  /** Settles when the latest queued transaction has finished. */
+  private last: Promise<unknown> = Promise.resolve();
 
   constructor(opts: {
     rpcUrl: string;
@@ -124,7 +126,7 @@ export class StellarSubmitter implements CaseSubmitter {
     server?: rpc.Server;
   }) {
     this.server =
-      opts.server ?? new rpc.Server(opts.rpcUrl, { allowHttp: opts.rpcUrl.startsWith('http://') });
+      opts.server ?? new rpc.Server(opts.rpcUrl, { allowHttp: opts.rpcUrl.startsWith('http://'), timeout: 30_000 });
     this.keypair = Keypair.fromSecret(opts.secret);
     this.passphrase = opts.passphrase;
     this.contractId = opts.caseManagerId;
@@ -140,8 +142,18 @@ export class StellarSubmitter implements CaseSubmitter {
     return res.sequence;
   }
 
+  /**
+   * One transaction at a time: they all use this account's sequence number, so
+   * two built together would share one and the network would drop the second.
+   */
+  private submit(ops: xdr.Operation[], beforeSend?: BeforeSend): Promise<SubmitResult> {
+    const result = this.last.then(() => this.submitNow(ops, beforeSend));
+    this.last = result.catch(() => {});
+    return result;
+  }
+
   /** Build, simulate, assemble, sign, persist identity, then send and poll. */
-  private async submit(ops: xdr.Operation[], beforeSend?: BeforeSend): Promise<SubmitResult> {
+  private async submitNow(ops: xdr.Operation[], beforeSend?: BeforeSend): Promise<SubmitResult> {
     const source = await this.server.getAccount(this.address);
     const maxTime = Math.floor(Date.now() / 1000) + 60;
     const builder = new TransactionBuilder(source, {

@@ -12,6 +12,8 @@ const CONTRACT_ID = z.string().regex(/^C[A-Z2-7]{55}$/, 'must be a C… contract
 /** Stellar secret key: S + 55 chars of base32 (strkey ed25519 seed). */
 const STELLAR_SECRET = z.string().regex(/^S[A-Z2-7]{55}$/, 'must be an S… secret key');
 
+const TESTNET_PASSPHRASE = 'Test SDF Network ; September 2015';
+
 const rawConfigSchema = z.object({
   STELLAR_RPC_URL: z.url(),
   STELLAR_NETWORK_PASSPHRASE: z.string().min(1),
@@ -60,6 +62,11 @@ const rawConfigSchema = z.object({
     .default('auto'),
   /** Max extra ledgers to wait before commit/reveal/claim (0 = no jitter). */
   PHASE_JITTER_LEDGER_MAX: z.coerce.number().int().nonnegative().default(0),
+  /**
+   * Fault drill, testnet only: cast the opposite of the judged vote, to show
+   * that the committee's verdict survives a faulty judge.
+   */
+  EVALNET_FAULTY_JUDGE: z.enum(['0', '1']).default('0'),
 });
 // Not .strict(): this parses the whole process.env, which always carries
 // unrelated variables (PATH, HOME, ...). Unknown keys are stripped instead.
@@ -82,6 +89,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     throw new ConfigError(`invalid node configuration: ${problems}`);
   }
   const raw = parsed.data;
+  if (raw.EVALNET_FAULTY_JUDGE === '1' && raw.STELLAR_NETWORK_PASSPHRASE !== TESTNET_PASSPHRASE) {
+    throw new ConfigError('EVALNET_FAULTY_JUDGE works on testnet only');
+  }
   const fallbackRaw = raw.THROWAWAY_FEE_PAYER_FALLBACK;
   const fallbackEnabled =
     fallbackRaw === 'true' ||

@@ -302,6 +302,7 @@ REST
 | `GET /v1/info` | Public contracts, evaluators and attestation keys |
 | `GET /v1/cases` | `200 {cases: [...]}`, newest first, at most 200 |
 | `GET /v1/samples`, `POST /v1/samples` `{sample: "good"\|"bad"}`, `GET /v1/samples/:id` | "Try a case": runs a sample escrow job on testnet, one at a time, and reports its steps. Only with `TRY_SAMPLES=1`, and only for callers on the same machine |
+| `GET /v1/live` | The last cross-chain run (`deployments/live-run.json`, written by `agents:live`): `200 {started_at, faulty_judge, note?, lanes: [{id, place, buyer, seller, title, criteria, work, status, steps: [{text, at, url?}], case_id?}]}`, `404` if there is none. `status`: `running`, `paid`, `refunded`, `passed`, `rejected`, `inconclusive` or `failed` |
 | `GET /v1/cases/:case_id` | Public history of one case from its events, with its attestation when there is one |
 
 Fees per tier (USDC base units, 7 decimals on Stellar): low `5000000` (0.5), medium `10000000` (1.0), high `15000000` (1.5).

@@ -96,6 +96,7 @@ function baseConfig() {
     THROWAWAY_FEE_PAYER_FALLBACK: false,
     PHASE_JITTER_LEDGER_MAX: 0,
     EVALNET_LLM_SAMPLES: 3,
+    EVALNET_FAULTY_JUDGE: '0' as const,
   };
 }
 

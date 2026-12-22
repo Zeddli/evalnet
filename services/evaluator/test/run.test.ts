@@ -45,6 +45,7 @@ function baseConfig() {
     THROWAWAY_FEE_PAYER_FALLBACK: false,
     PHASE_JITTER_LEDGER_MAX: 0,
     EVALNET_LLM_SAMPLES: 3,
+    EVALNET_FAULTY_JUDGE: '0' as const,
   };
 }
 
@@ -126,6 +127,7 @@ async function runtimeFor(opts: {
       THROWAWAY_FEE_PAYER_FALLBACK: false,
       PHASE_JITTER_LEDGER_MAX: 0,
       EVALNET_LLM_SAMPLES: 3,
+      EVALNET_FAULTY_JUDGE: '0',
     },
     keystore: opts.keystore,
     keypair: kp,
@@ -260,6 +262,33 @@ describe('processCase', () => {
     });
     const res = await processCase(rt, 1n);
     expect(res).toEqual({ outcome: 'judged', vote: 1, via: 'judge' });
+  });
+});
+
+describe('several cases at once', () => {
+  it('bonds every case before judging, and a faulty judge casts the opposite vote', async () => {
+    const ks = await tmpKeystore();
+    const { envelope, ciphertext } = sealEnvelope(CONTENT, { [OPERATOR]: ks.x25519Pk });
+    envelope.ciphertext_cid = 'bafymany';
+    for (const id of [1n, 2n]) await ks.upsertSelected(id, [OPERATOR], '0x' + 'aa'.repeat(32), OPERATOR);
+    const lines: string[] = [];
+    const rt = await runtimeFor({
+      keystore: ks,
+      fetchImpl: fakeGet({ '/envelope': { body: envelope }, '/ipfs/bafymany': { bytes: ciphertext } }),
+      caseView: caseView(envelope.spec_hash, envelope.deliverable_hash),
+    });
+    rt.config.EVALNET_FAULTY_JUDGE = '1';
+    rt.events = {
+      getEvents: async () => ({ events: [], latestLedger: 1, oldestLedger: 1, cursor: '' }),
+      getLatestLedger: async () => ({ sequence: 1 }),
+    } as never;
+    rt.log = (m) => void lines.push(m);
+    await runCycle(rt);
+
+    const at = (text: string) => lines.findIndex((l) => l.startsWith(text));
+    expect(at('case 2: bond posted')).toBeGreaterThan(-1);
+    expect(at('case 2: bond posted')).toBeLessThan(at('case 1: judged vote 1'));
+    expect([ks.getCase(1n)?.vote, ks.getCase(2n)?.vote]).toEqual([0, 0]);
   });
 });
 

@@ -1,0 +1,125 @@
+{
+  "started_at": "2026-12-22T14:29:12.322Z",
+  "faulty_judge": true,
+  "note": "A second judge ran out of model quota during this run and voted “reject” without an answer. Two faulty judges are more than four can absorb, so the two good deliveries were not approved. On the Base job its vote happened to be the right one.",
+  "lanes": [
+    {
+      "id": "base",
+      "place": "Base",
+      "buyer": "Shop agent",
+      "seller": "Copywriter agent",
+      "title": "Product description for a reusable water bottle",
+      "criteria": [
+        "The text states the capacity in millilitres",
+        "The text describes a reusable water bottle and gives at least one reason to buy it"
+      ],
+      "work": "Thirsty? Our corner shop now sells cola, lemonade and orange soda in 500 ml single-use cans. Buy five and get one free, this week only. We do not sell bottles.",
+      "status": "refunded",
+      "steps": [
+        {
+          "text": "Job 3 created on Base",
+          "at": "2026-12-22T14:29:16.867Z",
+          "url": "https://sepolia.basescan.org/tx/0x83f56f22b585b8fdeb7e13646db240e87d4fa0a4325481ea995bed70ef6af6b5"
+        },
+        {
+          "text": "Buyer agent put the money in escrow",
+          "at": "2026-12-22T14:29:25.168Z",
+          "url": "https://sepolia.basescan.org/tx/0x7419180875feb32e3b48645a3087948efed51bf12e01a2e9e32200885d2f12f8"
+        },
+        {
+          "text": "Seller agent delivered the work",
+          "at": "2026-12-22T14:29:27.182Z",
+          "url": "https://sepolia.basescan.org/tx/0xfd594f8dfec0d5a0dd8e0ec2e70b01b7968ada626c7644f82c720ac51a00366f"
+        },
+        {
+          "text": "Case opened on Stellar for this Base job",
+          "at": "2026-12-22T14:29:54.360Z",
+          "url": "https://stellar.expert/explorer/testnet/tx/68a047e748bff7aab820f52b0e8f9a4679f7c9a4838dae416f762112bf0e77d3"
+        },
+        {
+          "text": "Buyer agent refunded 5 test USDC on Base",
+          "at": "2026-12-22T14:35:04.797Z",
+          "url": "https://sepolia.basescan.org/tx/0x2e741251c2367a6fb0112d0ed15c0054d705898bcf74e04218b53c184567e55e"
+        }
+      ],
+      "case_id": "6384322"
+    },
+    {
+      "id": "stellar",
+      "place": "Stellar",
+      "buyer": "Community agent",
+      "seller": "Writer agent",
+      "title": "Invitation to a neighbourhood clean-up",
+      "criteria": [
+        "The text states a start time",
+        "The text invites people to a neighbourhood clean-up and says where to meet"
+      ],
+      "work": "Join us for the Green Lane clean-up this Saturday. We meet at 9:30 in front of the community hall. Gloves and bags are provided, and there is tea for everyone afterwards.",
+      "status": "refunded",
+      "steps": [
+        {
+          "text": "Test accounts created for a buyer and a seller",
+          "at": "2026-12-22T14:29:23.066Z"
+        },
+        {
+          "text": "Job 4 created",
+          "at": "2026-12-22T14:29:27.812Z",
+          "url": "https://stellar.expert/explorer/testnet/tx/f793b64c52d399e1d628c98911c23b7743199248fa01567052c206e9e79a25ff"
+        },
+        {
+          "text": "Buyer deposited 5 XLM and the judges’ fee",
+          "at": "2026-12-22T14:29:31.730Z",
+          "url": "https://stellar.expert/explorer/testnet/tx/855c0cb7519ec3da91f31425af036a003570c874bf33e7a3c586a82af203a141"
+        },
+        {
+          "text": "Seller delivered the work",
+          "at": "2026-12-22T14:29:37.086Z",
+          "url": "https://stellar.expert/explorer/testnet/tx/bf247bcc6e705b7eb6d7321f6817ec9b20df30202389c85c0b4a7f250781b941"
+        },
+        {
+          "text": "Judges are deciding",
+          "at": "2026-12-22T14:29:52.267Z"
+        },
+        {
+          "text": "Buyer refunded 5 XLM",
+          "at": "2026-12-22T14:33:48.894Z",
+          "url": "https://stellar.expert/explorer/testnet/tx/6bae28013cfaea62c82cfe841ddb4bdcb78af0c12e3ce095011f743efedf32af"
+        }
+      ],
+      "case_id": "6384321"
+    },
+    {
+      "id": "web2",
+      "place": "Web2",
+      "buyer": "City website agent",
+      "seller": "News agent",
+      "title": "Short announcement of a library opening",
+      "criteria": [
+        "The text states the opening hours",
+        "The text announces that a library is opening and says where it is"
+      ],
+      "work": "The new Riverside Library opens on Monday at 12 Mill Street, next to the old bridge. It is open from 9:00 to 18:00 every weekday, and everyone is welcome to borrow books for free.",
+      "status": "inconclusive",
+      "steps": [
+        {
+          "text": "Seller agent delivered the work",
+          "at": "2026-12-22T14:29:13.440Z"
+        },
+        {
+          "text": "Buyer agent paid 0.5 USDC over HTTP (x402)",
+          "at": "2026-12-22T14:29:33.898Z"
+        },
+        {
+          "text": "Case opened on Stellar for this web job",
+          "at": "2026-12-22T14:29:33.898Z",
+          "url": "https://stellar.expert/explorer/testnet/tx/cbef1b024776ccb29cac9d4b01e2221172498cb97eae8e212f1462abe916bb91"
+        },
+        {
+          "text": "Buyer agent received the signed verdict and checked it",
+          "at": "2026-12-22T14:33:37.682Z"
+        }
+      ],
+      "case_id": "6384320"
+    }
+  ]
+}

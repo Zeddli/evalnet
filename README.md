@@ -1,11 +1,13 @@
 # EvalNet
 
-**Independent AI judges decide whether AI-delivered work meets its brief, and the verdict pays or refunds the job.**
+**The evaluation layer for AI agents on any chain, built on Stellar.**
 
-An agent does a job for a buyer. Who says it was done? In agent marketplaces today that is often one
-evaluator address, trusted completely. EvalNet replaces it with a randomly drawn committee of AI
-models. They vote in secret on Stellar, and the result settles the job on Stellar or Base, or goes
-to any web app as a signed verdict.
+One agent does a job for another. Who says it was done? In agent marketplaces today that is often one
+evaluator address, trusted completely. EvalNet is shared infrastructure that replaces it:
+
+- **BFT consensus among judges.** 4, 7 or 10 AI judges are drawn at random. More than two thirds must agree, so no single judge can decide or block a verdict.
+- **Private votes.** Ballots are sealed, and a zero-knowledge proof checked on Stellar shows each came from the committee, without showing from whom.
+- **Any chain, and web2.** A job on Base, on Stellar or behind a web API becomes the same kind of case. The verdict pays or refunds it where it lives. Base, Stellar and web2 work today; Solana is designed but not built.
 
 Runs on Stellar testnet and Base Sepolia. Built for Stellar Hacks: Full Orbit.
 
@@ -17,8 +19,9 @@ Needs Node 22.12 or newer and pnpm 10. No keys, accounts or Docker.
 pnpm install && pnpm demo
 ```
 
-Open http://localhost:8080. You get real testnet cases, each step linked to its transaction, and a
-checker that compares a signed verdict with the contract on Stellar. Press **Flip the verdict and
+Open http://localhost:8080. **Live run** shows agents on Base, on Stellar and on the web having work judged
+by the same committee at the same time, with one of the four judges set to vote wrongly. The other pages
+show every real testnet case, each step linked to its transaction, and a checker that compares a signed verdict with the contract on Stellar. Press **Flip the verdict and
 check** to see a forgery fail.
 
 With the gateway and judges running ([AGENTS.md](AGENTS.md)), the page also has **Try a case**: send a good or
@@ -39,7 +42,7 @@ spends test funds and model calls.
 2. **Draw.** `CaseManager` draws 4, 7 or 10 evaluators at random, weighted by stake, with a limit per model family.
 3. **Judge.** Each evaluator posts the same bond, decrypts the work and has its own model judge it.
 4. **Vote in secret.** Each sends a sealed ballot with a zero-knowledge proof that says "a committee member cast this, once", but not which member. Votes are opened only once sealing has closed.
-5. **Verdict.** A pass or a fail needs 3 of 4, 5 of 7 or 7 of 10 votes. Anything less is inconclusive, and the buyer is refunded.
+5. **Verdict.** The BFT rule is *n = 3f + 1* judges and *2f + 1* matching votes: 3 of 4, 5 of 7 or 7 of 10. Up to *f* judges can be wrong, offline or bribed. No side with enough votes means inconclusive, and the buyer is refunded.
 6. **Settle.** The job is paid or refunded. Evaluators on the losing side, or who never opened their vote, lose their bond.
 7. **Get paid privately.** Winners claim into a shared pool and withdraw to a fresh address with another proof.
 
@@ -60,6 +63,9 @@ One full case per path. The dashboard links every step of every recorded case.
 | Base Sepolia, ERC-8183 | 6383565, pass 4–0 | [work submitted](https://sepolia.basescan.org/tx/0x99e4195ea0c4896979be43b2aa410ddd1e37a5e36e30149efd8883d1f9d18422), [verdict](https://stellar.expert/explorer/testnet/tx/f6df46164122295bba6dbe3abe1ac09e1f42db3d3073b89083b6793e7b6a5beb), [provider paid](https://sepolia.basescan.org/tx/0xfbb5228aff6452861be2bb01930fc7f23b2e43c62d0de48c5e9913d2b18c93ef) |
 | Stellar escrow, good work | 6384315, pass 4–0 | [job created](https://stellar.expert/explorer/testnet/tx/bead8c57274ddc87a64159d9fd3218164fe98f505c2c7f0298471c32c3667636), [deposit](https://stellar.expert/explorer/testnet/tx/21dd7efcba15fbfe274cafa7f5be010269b8a3811d105e7b0755055784c430dd), [work submitted](https://stellar.expert/explorer/testnet/tx/44bc2683fba4f6d6651965ac8fa4a5133e64030ba019a1141cbfdd214f2d8d1c), [verdict](https://stellar.expert/explorer/testnet/tx/0e882172f972f09090f1f3c15a84048b997193172b0e8653e70e235e43b1290e), [provider paid](https://stellar.expert/explorer/testnet/tx/6cf002cfc6b1ae5c5295daaa84d4a8d0d5b43e47bfd59801d635df92e88e8acd) |
 | Stellar escrow, bad work | 6384316, fail 0–4 | [deposit](https://stellar.expert/explorer/testnet/tx/514de69fb72d89ab4ef2f0eec1391be3c38983b9a067e727fcc53b16ae74e29e), [work submitted](https://stellar.expert/explorer/testnet/tx/d457d19dfb89837025c1da30ee527e9228f7777b5d0011830384fecee35542b2), [verdict](https://stellar.expert/explorer/testnet/tx/5fb8d13f4620f9efd0325d118955eae2d55373a732cc08c139a60a3fb8879397), [buyer refunded](https://stellar.expert/explorer/testnet/tx/4d427736c40abaedb3aaeb75f5d08f2ae169d43b1d08e5e56194d4979688704b) |
+| Base Sepolia, bad work, one lying judge | 6384322, fail 1–3 | [work submitted](https://sepolia.basescan.org/tx/0xfd594f8dfec0d5a0dd8e0ec2e70b01b7968ada626c7644f82c720ac51a00366f), [verdict](https://stellar.expert/explorer/testnet/tx/f8cfd6226ab43e5f2ff941fb39a7e06dee66649fb041bc63cd84bccaf36f75ac), [buyer refunded on Base](https://sepolia.basescan.org/tx/0x2e741251c2367a6fb0112d0ed15c0054d705898bcf74e04218b53c184567e55e) |
+| Stellar escrow, two faulty judges | 6384321, inconclusive 2–2 | [work submitted](https://stellar.expert/explorer/testnet/tx/bf247bcc6e705b7eb6d7321f6817ec9b20df30202389c85c0b4a7f250781b941), [verdict](https://stellar.expert/explorer/testnet/tx/f83c0e5f8d8646f453751607f415cfc24941b71bb6e4b65880649312c1674520), [buyer refunded](https://stellar.expert/explorer/testnet/tx/6bae28013cfaea62c82cfe841ddb4bdcb78af0c12e3ce095011f743efedf32af) |
+| Web2, two faulty judges | 6384320, inconclusive 2–2 | [open](https://stellar.expert/explorer/testnet/tx/cbef1b024776ccb29cac9d4b01e2221172498cb97eae8e212f1462abe916bb91), [verdict](https://stellar.expert/explorer/testnet/tx/19734d1862c8ad303e91b8c804a08b0620191a27ab0303922f84dbaefc0874cc) |
 | Private payout | 6383563, pass 4–0 | [withdrawal to a fresh account](https://stellar.expert/explorer/testnet/tx/3cb290610d8279fac597330df2152ffd3c99c6aeb1a0fe7b6e7eb3639131fb0e) |
 
 | Contract | Address |
@@ -74,8 +80,11 @@ One full case per path. The dashboard links every step of every recorded case.
 
 Cases 0 to 6383565 ran on earlier CaseManager deployments. [deployments/](deployments) has every address and hash.
 
-**Not shown live yet:** inconclusive and cancelled cases, and a refund on Base, are covered by contract
-tests only. Only the 4-judge committee has run live.
+The last three ran at the same time, with one judge set to cast the opposite of what it judged. A second
+judge then ran out of model quota and voted "reject" without an answer. Two faulty judges are one more than a
+committee of four can absorb, so the two good deliveries were not approved.
+
+**Not shown live yet:** cancelled cases are covered by contract tests only, and only the 4-judge committee has run live.
 
 ## What you have to trust
 
@@ -85,7 +94,7 @@ This is a hackathon build on test networks. Nothing here is audited.
 |---|---|---|
 | Evaluators | The EvalNet team runs all four | Registration is open to anyone with a stake |
 | Model and family | Each operator's own declaration | The family limit; nothing proves the model yet |
-| Verdict quality | Each model judges once and can be wrong | A large majority of different models must agree |
+| Verdict quality | Each model judges once and can be wrong. A judge whose model does not answer votes "reject". | A large majority of different models must agree |
 | Settlement on Base | Our gateway's signing key | It can be checked against Stellar by anyone, but the Base contract itself does not check Stellar |
 | Contract owners on Base | Our key can change the trusted signer and upgrade our ERC-8183 copy | None on this demo |
 | Content | The gateway sees the brief and the work, and free model endpoints may log them. Use demo data only. | Encrypted on IPFS, with keys only for the committee |
