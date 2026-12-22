@@ -2,8 +2,8 @@
 # Run the four team-run evaluator nodes as local processes (the demo path).
 #
 # Each node reads nodes/<x>.env (git-ignored, 600) and logs to .run/node-<x>.log.
-# The relayer key is taken from the repo .env (only that variable), so the
-# nodes never inherit the other secrets there.
+# Only the relayer key (and, for OpenRouter nodes, the OpenRouter key) is taken
+# from the repo .env, so the nodes never inherit the other secrets there.
 #
 #   scripts/run-nodes.sh          start a b c d
 #   scripts/run-nodes.sh a c      start a subset
@@ -30,10 +30,13 @@ NODES=("$@")
 # The proving worker runs under plain Node and loads the compiled zk package.
 pnpm -s -C packages/zk build
 
-OZ_KEY=""
-if [ -f .env ]; then
-  OZ_KEY="$(grep -E '^OZ_RELAYER_API_KEY=' .env | head -n1 | cut -d= -f2- || true)"
-fi
+# Print one variable from the repo .env (empty when absent), quotes stripped.
+env_value() {
+  [ -f .env ] || return 0
+  { grep -E "^$1=" .env || true; } | head -n1 | cut -d= -f2- | sed -E "s/^[\"'](.*)[\"']\$/\1/"
+}
+OZ_KEY="$(env_value OZ_RELAYER_API_KEY)"
+OPENROUTER_KEY="$(env_value OPENROUTER_API_KEY)"
 
 for x in "${NODES[@]}"; do
   envfile="nodes/$x.env"
@@ -50,6 +53,10 @@ for x in "${NODES[@]}"; do
     # shellcheck disable=SC1090
     . "./$envfile"
     [ -z "$OZ_KEY" ] || OZ_RELAYER_API_KEY="$OZ_KEY"
+    # Only OpenRouter nodes get that key; one set in nodes/<x>.env wins.
+    if [ "${EVALNET_MODEL_BACKEND:-}" = "openrouter" ]; then
+      OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-$OPENROUTER_KEY}"
+    fi
     set +a
     exec pnpm -s -C services/evaluator node:run
   ) >>"$RUN/node-$x.log" 2>&1 &

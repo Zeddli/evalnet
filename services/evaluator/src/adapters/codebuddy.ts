@@ -3,6 +3,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { AdapterError, type ModelAdapter, type PromptParts } from './types.js';
+import { OpenRouterAdapter } from './openrouter.js';
 import { AntigravityAdapter, DEFAULT_ANTIGRAVITY_MODEL } from './antigravity.js';
 
 /**
@@ -226,7 +227,7 @@ function parseCliOutput(stdout: string): string {
   throw new AdapterError('codebuddy output has no result element');
 }
 
-export type ModelBackend = 'codebuddy' | 'antigravity' | 'api';
+export type ModelBackend = 'codebuddy' | 'antigravity' | 'openrouter' | 'api';
 
 /**
  * Build the evaluator's model adapter from the environment.
@@ -234,6 +235,8 @@ export type ModelBackend = 'codebuddy' | 'antigravity' | 'api';
  *   EVALNET_MODEL picks the model (default deepseek-v4.1-flash).
  * - EVALNET_MODEL_BACKEND=antigravity: Antigravity CLI (Gemini plan), sandboxed;
  *   EVALNET_MODEL default gemini-helium-low.
+ * - EVALNET_MODEL_BACKEND=openrouter: OpenRouter with OPENROUTER_API_KEY;
+ *   EVALNET_MODEL is required (it fixes the node's model family).
  * - EVALNET_MODEL_BACKEND=api: returns null; callers fall back to the keyed
  *   API adapters for operators with keys.
  */
@@ -245,6 +248,11 @@ export function createAdapterFromEnv(
     return new AntigravityAdapter({
       model: opts.model ?? process.env.EVALNET_MODEL ?? DEFAULT_ANTIGRAVITY_MODEL,
     });
+  }
+  if (backend === 'openrouter') {
+    const id = opts.model ?? process.env.EVALNET_MODEL;
+    if (!id) throw new AdapterError('the openrouter backend requires EVALNET_MODEL');
+    return new OpenRouterAdapter({ model: id });
   }
   const model = opts.model ?? process.env.EVALNET_MODEL ?? DEFAULT_CODEBUDDY_MODEL;
   if (backend === 'codebuddy') return new CodeBuddyAdapter({ model });

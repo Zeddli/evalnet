@@ -107,10 +107,14 @@ export async function buildRuntime(config = loadConfig()): Promise<NodeRuntime> 
   const model = createAdapterFromEnv({ model: config.EVALNET_MODEL });
   if (!model) {
     throw new Error(
-      'no model adapter: EVALNET_MODEL_BACKEND=api requires keyed API adapters; use the codebuddy or antigravity backend',
+      'no model adapter: EVALNET_MODEL_BACKEND=api requires keyed API adapters; use the codebuddy, antigravity or openrouter backend',
     );
   }
-  const secrets = [config.NODE_SECRET, ...keystoreSecrets(keystore.snapshot())];
+  const secrets = [
+    config.NODE_SECRET,
+    process.env.OPENROUTER_API_KEY ?? '',
+    ...keystoreSecrets(keystore.snapshot()),
+  ];
   const submit = createSubmit(config, server, config.STELLAR_NETWORK_PASSPHRASE, secrets, (msg) =>
     console.log(msg),
   );

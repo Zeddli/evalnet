@@ -9,6 +9,7 @@ export * from './adapters/openai.js';
 export * from './adapters/gemini.js';
 export * from './adapters/deepseek.js';
 export * from './adapters/codebuddy.js';
+export * from './adapters/openrouter.js';
 export * from './adapters/replay.js';
 export * from './envelope.js';
 export { bytesToHex, hexToBytes, type Hex } from './node/bytes.js';
