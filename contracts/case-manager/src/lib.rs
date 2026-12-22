@@ -55,9 +55,10 @@
 //! size-capped, so it holds ONLY configuration (admin, registry, verifier,
 //! fee token, gateway, escrow, treasury, bond amount, next_case_id). Case
 //! state lives in persistent storage under `DataKey::Case(id)`. Instance
-//! (+ code) TTLs are extended to ~30 days whenever they fall below ~7
-//! days, so the contract survives testnet state archival between demo
-//! calls. Per-case records keep only ~7 days: rent dominates their fees.
+//! (+ code) TTLs are NOT extended by calls: that rent is thousands of XLM
+//! on testnet and would land on whichever relayed ballot came along when
+//! the TTL ran low. The operator extends them (scripts/extend-ttl.sh).
+//! Per-case records keep ~7 days: rent dominates the fees of these calls.
 
 extern crate alloc;
 
@@ -72,12 +73,6 @@ use soroban_sdk::{
     contract, contractclient, contractevent, contractimpl, contracttype, crypto::bn254::Bn254Fr,
     vec, Address, Bytes, BytesN, Env, IntoVal, Symbol, TryFromVal, Val, Vec, U256,
 };
-
-/// Instance (+ code) TTL policy (5 s ledgers): extend to ~30 days whenever
-/// the remaining TTL falls below ~7 days. Threshold must be <= extend-to
-/// (host rule).
-const TTL_THRESHOLD_LEDGERS: u32 = 120_960;
-const TTL_EXTEND_TO_LEDGERS: u32 = 518_400;
 
 /// Per-case records: a case lives about one day (claim window 17,280
 /// ledgers), and rent is over 99% of the fee of every call that creates a
@@ -330,7 +325,6 @@ impl CaseManager {
         // Poseidon(sk, case_id), so a reused id would let an old ballot proof
         // be replayed into a new deployment that draws the same committee.
         cfg_set(&e, &DataKey::NextCaseId, &u64::from(e.ledger().sequence()));
-        extend_instance_ttl(&e);
     }
 
     /// IF-2 `open_case`. `caller` must be the configured gateway or
@@ -350,7 +344,6 @@ impl CaseManager {
         gateway_seed_commit: BytesN<32>,
     ) -> Result<u64, Error> {
         caller.require_auth();
-        extend_instance_ttl(&e);
         let gateway: Address = cfg_get(&e, &DataKey::Gateway).unwrap();
         let escrow: Address = cfg_get(&e, &DataKey::Escrow).unwrap();
         if caller != gateway && caller != escrow {
@@ -416,7 +409,6 @@ impl CaseManager {
     /// Re-revealing the same salt is an idempotent no-op (any salt
     /// matching the stored commit is necessarily the original).
     pub fn reveal_seed(e: Env, case_id: u64, party: u32, salt: BytesN<32>) -> Result<(), Error> {
-        extend_instance_ttl(&e);
         let mut case = get_case(&e, case_id)?;
         extend_data_ttl(&e, &DataKey::Case(case_id));
         let tier = tier_of(case.tier)?;
@@ -516,7 +508,6 @@ impl CaseManager {
     /// missing, cancel the case and refund the fee to the `open_case`
     /// caller. Anyone may call it; returns whether the case cancelled.
     pub fn cancel_if_seed_expired(e: Env, case_id: u64) -> Result<bool, Error> {
-        extend_instance_ttl(&e);
         let mut case = get_case(&e, case_id)?;
         extend_data_ttl(&e, &DataKey::Case(case_id));
         if case.phase != Phase::Seeding.code() {
@@ -544,7 +535,6 @@ impl CaseManager {
     /// committee_root becomes final.
     pub fn post_bond(e: Env, case_id: u64, operator: Address) -> Result<(), Error> {
         operator.require_auth();
-        extend_instance_ttl(&e);
         let mut case = get_case(&e, case_id)?;
         extend_data_ttl(&e, &DataKey::Case(case_id));
         if case.phase != Phase::Bonding.code() {
@@ -579,7 +569,6 @@ impl CaseManager {
     /// again whenever members change; the root is final once the case
     /// enters Committing.
     pub fn close_bonding(e: Env, case_id: u64) -> Result<(), Error> {
-        extend_instance_ttl(&e);
         let mut case = get_case(&e, case_id)?;
         extend_data_ttl(&e, &DataKey::Case(case_id));
         let tier = tier_of(case.tier)?;
@@ -705,7 +694,6 @@ impl CaseManager {
         vote_commit: BytesN<32>,
         proof: Groth16Proof,
     ) -> Result<(), Error> {
-        extend_instance_ttl(&e);
         let mut case = get_case(&e, case_id)?;
         extend_data_ttl(&e, &DataKey::Case(case_id));
         if case.phase != Phase::Committing.code() {
@@ -768,7 +756,6 @@ impl CaseManager {
         vote: u32,
         salt: BytesN<32>,
     ) -> Result<(), Error> {
-        extend_instance_ttl(&e);
         let mut case = get_case(&e, case_id)?;
         extend_data_ttl(&e, &DataKey::Case(case_id));
         let now = e.ledger().sequence();
@@ -832,7 +819,6 @@ impl CaseManager {
     /// contract as claimable notes. Releases every committee member's
     /// busy counter. On INCONCLUSIVE every revealed member wins.
     pub fn finalize(e: Env, case_id: u64) -> Result<u32, Error> {
-        extend_instance_ttl(&e);
         let mut case = get_case(&e, case_id)?;
         extend_data_ttl(&e, &DataKey::Case(case_id));
         let now = e.ledger().sequence();
@@ -951,7 +937,6 @@ impl CaseManager {
         note_commit: BytesN<32>,
         proof: Groth16Proof,
     ) -> Result<(), Error> {
-        extend_instance_ttl(&e);
         let case = get_case(&e, case_id)?;
         extend_data_ttl(&e, &DataKey::Case(case_id));
         if case.phase != Phase::Finalized.code() {
@@ -1003,7 +988,6 @@ impl CaseManager {
     /// Anyone, after the claim deadline: every unclaimed winner amount
     /// goes to the treasury. Idempotent (a second sweep moves nothing).
     pub fn sweep_unclaimed(e: Env, case_id: u64) -> Result<(), Error> {
-        extend_instance_ttl(&e);
         let case = get_case(&e, case_id)?;
         extend_data_ttl(&e, &DataKey::Case(case_id));
         if case.phase != Phase::Finalized.code() {
@@ -1038,7 +1022,6 @@ impl CaseManager {
 
     /// IF-2 `get_case`.
     pub fn get_case(e: Env, case_id: u64) -> Result<CaseView, Error> {
-        extend_instance_ttl(&e);
         let case = get_case(&e, case_id)?;
         let mut members = Vec::<Address>::new(&e);
         for cand in case.committee.iter() {
@@ -1067,20 +1050,17 @@ impl CaseManager {
     /// Non-IF-2 read-only view: the sortition seed (zero until both
     /// salts are revealed). Lets anyone recompute the frozen IF-3 draw.
     pub fn get_seed(e: Env, case_id: u64) -> Result<BytesN<32>, Error> {
-        extend_instance_ttl(&e);
         Ok(get_case(&e, case_id)?.seed)
     }
 
     /// Non-IF-2 read-only view: the id the next opened case will get.
     pub fn get_next_case_id(e: Env) -> u64 {
-        extend_instance_ttl(&e);
         cfg_get(&e, &DataKey::NextCaseId).unwrap()
     }
 
     /// Non-IF-2 read-only view: winning nullifiers (empty before
     /// finalize). Input to the T3 private withdrawal path.
     pub fn get_winners(e: Env, case_id: u64) -> Result<Vec<BytesN<32>>, Error> {
-        extend_instance_ttl(&e);
         get_case(&e, case_id)?;
         Ok(data_get::<Vec<BytesN<32>>>(&e, &DataKey::Winners(case_id))
             .unwrap_or_else(|| Vec::new(&e)))
@@ -1089,7 +1069,6 @@ impl CaseManager {
     /// Non-IF-2 read-only view: recorded payout notes in claim order
     /// (funds stay in the contract until T3 withdraws against them).
     pub fn get_payout_notes(e: Env, case_id: u64) -> Result<Vec<PayoutNote>, Error> {
-        extend_instance_ttl(&e);
         get_case(&e, case_id)?;
         Ok(
             data_get::<Vec<PayoutNote>>(&e, &DataKey::PayoutNotes(case_id))
@@ -1400,15 +1379,6 @@ where
     V: IntoVal<Env, Val>,
 {
     e.storage().persistent().set(key, val);
-}
-
-/// Extend the instance (+ code) TTL to ~30 days whenever it falls below
-/// ~7 days. Called by every public entry point: the instance and code
-/// entries must stay alive for the contract itself to be invocable.
-fn extend_instance_ttl(e: &Env) {
-    e.storage()
-        .instance()
-        .extend_ttl(TTL_THRESHOLD_LEDGERS, TTL_EXTEND_TO_LEDGERS);
 }
 
 /// Extend a per-case entry's TTL to ~7 days whenever it falls below

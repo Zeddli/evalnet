@@ -1068,8 +1068,8 @@ fn case_record_buys_no_extra_rent() {
     assert!(now + ttl > w.get_case(case_id).deadlines.claim);
 }
 
-/// TTL survival: the demo must outlive testnet archival windows. With
-/// periodic state-changing keeper calls the case and the evaluator stay
+/// TTL survival: the demo must outlive testnet archival windows. With the
+/// operator's extensions (scripts/extend-ttl.sh) and periodic keeper calls the case and the evaluator stay
 /// readable after 20 days of ledgers (instance + persistent TTLs are
 /// extended to ~30 days whenever below ~7 days). The test Env's default
 /// min persistent TTL is only 4096 ledgers, so this also proves every
@@ -1100,6 +1100,12 @@ fn ttl_survives_20_days_with_periodic_calls() {
         // (false while the seed deadline is in the future, cancels after
         // it, WrongPhase once terminal — all extend its entry).
         let _ = w.cm().try_cancel_if_seed_expired(&case_id);
+        // The operator's extension; calls never renew this contract's code.
+        w.env.deployer().extend_ttl(
+            w.case_manager_id.clone(),
+            TTL_THRESHOLD_LEDGERS,
+            TTL_EXTEND_TO_LEDGERS,
+        );
     }
 
     // 20 days in: the case and the evaluator are still readable.
