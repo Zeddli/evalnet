@@ -37,7 +37,7 @@ bwrap --die-with-parent --unshare-pid --proc /proc --dev /dev --tmpfs /tmp \
   --ro-bind "$HOME/.rustup" "$HOME/.rustup" --ro-bind "$HOME/.cargo/bin" "$HOME/.cargo/bin" \
   --ro-bind "$HOME/.cargo/registry" "$HOME/.cargo/registry" \
   --ro-bind "$NODE_DIR" "$NODE_DIR" --bind "$WORK" "$WORK" --chdir "$WORK" \
-  --clearenv --setenv HOME "$HOME" --setenv PATH "$NODE_DIR/bin:$HOME/.cargo/bin:/usr/bin:/bin" \
+  --clearenv --setenv HOME "$HOME" --setenv PATH "$NODE_DIR/bin:$HOME/.cargo/bin:/usr/local/bin:/usr/bin:/bin" \
   --setenv CARGO_NET_OFFLINE true --setenv LANG C.UTF-8 \
   "${CMD[@]}"
 echo "--- changed files in $WORK"
