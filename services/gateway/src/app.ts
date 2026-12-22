@@ -20,8 +20,9 @@ import {
   type TierName,
   type EvaluationRequest,
 } from './tiers.js';
-import { publicKeys, verifyAttestation } from '@evalnet/attestation';
+import { Chain, publicKeys, verifyAttestation } from '@evalnet/attestation';
 import { buildEnvelope, deliverableHashOf, sealContent, specHashOf } from '@evalnet/evaluator';
+import { JobRefused, type BaseGateway } from './base.js';
 import { JsonStore, type PendingOpenRecord } from './store.js';
 import { pinFile, pinJson } from './pinata.js';
 import { RevealScheduler } from './revealer.js';
@@ -63,6 +64,8 @@ export interface GatewayDeps {
   facilitator?: HTTPFacilitatorClient;
   /** Sync facilitator /supported at startup? Default true; tests pass false. */
   syncFacilitator?: boolean;
+  /** Base Sepolia lane; absent = evaluations of Base jobs are refused. */
+  base?: BaseGateway;
   /** Injectable for unit tests; default = system DNS. */
   resolveHost?: Resolver;
   /** Base retry delay (ms) for paid-but-unopened cases; tests shrink it. Default 5000. */
@@ -243,6 +246,9 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
             counts: rec.attestation.counts,
             attestation: rec.attestation,
           }),
+      ...(rec.settlement === undefined
+        ? {}
+        : { settlement: { state: rec.settlement.state, tx_hash: rec.settlement.tx_hash } }),
       spec_hash: rec.spec_hash,
       deliverable_hash: rec.deliverable_hash,
       stellar: { contract: rec.contract ?? config.CASE_MANAGER_ID, tx_hash: rec.tx_hash },
@@ -301,7 +307,7 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
     // 1. Validate the body BEFORE the payment flow: an invalid request gets
     //    a 400 with no 402 challenge (no payment demanded for garbage).
     const parsed = parseEvaluationRequest(req.body);
-    const jobId = parsed.job_ref?.job_id;
+    const jobId = requestKey(parsed);
     if (jobId === undefined) return payAndOpen(req, res, parsed);
 
     // A job_id names one evaluation: repeating it returns that evaluation and
@@ -336,6 +342,8 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
         throw new ApiError('bad_request', (e as Error).message);
       }
     }
+
+    if (parsed.job_ref?.chain === 'base-sepolia') await checkBaseJob(parsed, parsed.job_ref);
 
     // 2. Payment: verify, then settle. No side effects before settlement
     //    succeeds (audit: settle-before-side-effects).
@@ -406,6 +414,27 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
     }
   }
 
+  /** A Base job is checked on-chain before anyone pays for its evaluation. */
+  async function checkBaseJob(parsed: ParsedEvaluation, ref: BaseJobRef): Promise<void> {
+    if (deps.base === undefined) {
+      throw new ApiError('bad_request', 'this gateway does not evaluate Base jobs');
+    }
+    try {
+      await deps.base.checkJob({
+        contract: ref.contract,
+        jobId: ref.job_id,
+        submitTx: ref.submit_tx,
+        specHash: specHashOf(parsed.brief),
+        deliverableHash: deliverableHashOf(Buffer.from(parsed.deliverable.bytes_b64, 'base64')),
+        tier: parsed.tier ?? DEFAULT_TIER,
+      });
+    } catch (e) {
+      if (e instanceof JobRefused) throw new ApiError('bad_request', e.message);
+      console.error(`Base job check failed: ${(e as Error).message}`);
+      throw new ApiError('upstream_unavailable', 'could not read the job from Base', 502);
+    }
+  }
+
   /** Write x402 response instructions (status/headers/body) onto the response. */
   function respondInstructions(res: Response, r: HTTPResponseInstructions): void {
     res.status(r.status);
@@ -445,6 +474,18 @@ export interface EvaluationOutcome {
 }
 
 export type ParsedEvaluation = EvaluationRequest;
+type BaseJobRef = Extract<NonNullable<EvaluationRequest['job_ref']>, { chain: 'base-sepolia' }>;
+
+/**
+ * The id a request is remembered by. A Base job has exactly one, whoever pays:
+ * otherwise a provider could buy evaluations of the same work until one
+ * passes. The slashes keep it apart from any client-chosen job_id.
+ */
+export function requestKey(parsed: ParsedEvaluation): string | undefined {
+  const ref = parsed.job_ref;
+  if (ref?.chain !== 'base-sepolia') return ref?.job_id;
+  return `${ref.chain}/${ref.contract}/${ref.job_id}`;
+}
 
 /**
  * Body validation only (no payment, no side effects): 400/brief_invalid
@@ -538,7 +579,7 @@ async function settleThenOpen(
   payment: SettlementInfo,
 ): Promise<EvaluationOutcome> {
   const { config, store } = deps;
-  const requestId = parsed.job_ref?.job_id ?? randomUUID();
+  const requestId = requestKey(parsed) ?? randomUUID();
 
   const existing = store.getPendingOpen(requestId);
   if (existing !== undefined && existing.status === 'opened') {
@@ -623,8 +664,9 @@ function buildPendingRecord(
     payer: payment.payer,
     amount: payment.amount ?? TIERS[tierName].feeBaseUnits,
     transaction: payment.transaction,
-    origin,
-    job_id: requestId,
+    ...(parsed.job_ref?.chain === 'base-sepolia'
+      ? { chain: Chain['base-sepolia'], origin: parsed.job_ref.contract, job_id: parsed.job_ref.job_id }
+      : { origin, job_id: requestId }),
     tier: tierName,
     spec_hash: sealed.spec_hash,
     deliverable_hash: sealed.deliverable_hash,
@@ -710,7 +752,7 @@ export async function attemptPendingOpen(
 
     if (opened === undefined) {
       opened = await submitter.openCase({
-        chain: 4, // web2
+        chain: rec.chain ?? Chain.web2,
         jobRefContract: rec.origin,
         jobRefJobId: rec.job_id,
         specHash: Buffer.from(rec.spec_hash.slice(2), 'hex'),

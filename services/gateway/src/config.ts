@@ -13,6 +13,8 @@ const signingKey = z
   .regex(/^(0x)?[0-9a-fA-F]{64}$/, '32-byte hex key expected')
   .transform((k) => '0x' + k.replace(/^0x/, '').toLowerCase());
 
+const evmAddress = z.string().regex(/^0x[0-9a-fA-F]{40}$/, '0x address expected');
+
 export const envSchema = z
   .object({
     STELLAR_RPC_URL: z.url(),
@@ -40,9 +42,19 @@ export const envSchema = z
       .string()
       .regex(/^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$/, 'https origin expected')
       .default('https://localhost:8787'),
+    /** Base Sepolia lane: the three below together, or none to leave it off. */
+    BASE_RPC_URL: z.url().default('https://sepolia.base.org'),
+    BASE_COMMERCE: evmAddress.optional(),
+    BASE_EVALUATOR: evmAddress.optional(),
+    /** Pays the gas of settlements; it has no other rights. */
+    BASE_SETTLER_SK: signingKey.optional(),
     DATA_DIR: z.string().min(1),
     PORT: z.coerce.number().int().positive().default(8081),
-  });
+  })
+  .refine(
+    (c) => new Set([c.BASE_COMMERCE, c.BASE_EVALUATOR, c.BASE_SETTLER_SK].map((v) => v === undefined)).size === 1,
+    'set BASE_COMMERCE, BASE_EVALUATOR and BASE_SETTLER_SK together, or none of them',
+  );
 // Not .strict(): this parses the whole process.env, which always carries
 // unrelated variables (PATH, HOME, ...). Unknown keys are stripped instead.
 

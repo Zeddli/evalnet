@@ -121,6 +121,7 @@ function createHarness(): Harness {
       RELAYER_ED25519_SK: '0x' + '11'.repeat(32),
       RELAYER_SECP256K1_SK: '0x' + '22'.repeat(32),
       PUBLIC_ORIGIN: 'https://gw.example',
+      BASE_RPC_URL: 'http://127.0.0.1:1',
       IPFS_GATEWAY_URL: 'unused.test',
       DATA_DIR: dir,
       PORT: 8081,

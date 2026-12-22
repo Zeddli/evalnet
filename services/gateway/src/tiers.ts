@@ -55,14 +55,25 @@ export const evaluationRequestSchema = z
     deliverable_url: z.string().min(1).optional(),
     tier: z.enum(['low', 'medium', 'high']).optional(),
     callback_url: z.url().optional(),
-    job_ref: z
+    job_ref: z.union([
+      z
+        .object({
+          chain: z.literal('base-sepolia'),
+          contract: z.string().regex(/^0x[0-9a-f]{40}$/, 'lowercase 0x address expected'),
+          job_id: z.string().regex(/^(0|[1-9][0-9]{0,76})$/, 'decimal job id expected'),
+          /** Transaction in which the provider submitted the deliverable. */
+          submit_tx: z.string().regex(/^0x[0-9a-f]{64}$/),
+        })
+        .strict(),
+      z
       .object({
+        chain: z.literal('web2').optional(),
         contract: z.string().min(1).optional(),
         // Also a store key and part of a URL, hence the narrow alphabet.
         job_id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/),
       })
-      .strict()
-      .optional(),
+      .strict(),
+    ]).optional(),
     buyer_seed_commit: z.string().regex(/^0x[0-9a-f]{64}$/).optional(),
   })
   .strict();

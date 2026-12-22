@@ -2,6 +2,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { hexToBytes } from '@evalnet/evaluator';
 import { rpc } from '@stellar/stellar-sdk';
 import { loadConfig, loadEnvFile } from './config.js';
+import { createBaseGateway, settleJobs } from './base.js';
 import { buildGatewayApp, resumePendingOpens } from './app.js';
 import { JsonStore } from './store.js';
 import { RevealScheduler } from './revealer.js';
@@ -54,7 +55,17 @@ async function every5s(step: () => Promise<void>): Promise<void> {
   }
 }
 
-const app = buildGatewayApp({ config, store, submitter, scheduler });
+const base =
+  config.BASE_COMMERCE && config.BASE_EVALUATOR && config.BASE_SETTLER_SK
+    ? createBaseGateway({
+        rpcUrl: config.BASE_RPC_URL,
+        commerce: config.BASE_COMMERCE,
+        evaluator: config.BASE_EVALUATOR,
+        settlerSk: config.BASE_SETTLER_SK,
+      })
+    : undefined;
+
+const app = buildGatewayApp({ config, store, submitter, scheduler, base });
 
 const server = app.listen(config.PORT, () => {
   console.log(`evalnet gateway listening on :${config.PORT} (payTo ${config.PAY_TO})`);
@@ -72,6 +83,7 @@ const server = app.listen(config.PORT, () => {
       log,
     }),
   );
+  if (base !== undefined) void every5s(() => settleJobs({ store, base, log }));
   void every5s(() =>
     deliverWebhooks({ store, ed25519Seed: hexToBytes(config.RELAYER_ED25519_SK), log }),
   );

@@ -53,6 +53,9 @@ jobs:
             foundry:
               - 'adapters/base/**'
               - 'fixtures/**'
+              - 'packages/attestation/**'
+              - 'services/gateway/**'
+              - 'pnpm-lock.yaml'
               - '.github/workflows/ci.yml'
 
   ts:
@@ -153,3 +156,4 @@ jobs:
           git diff --exit-code -- fixtures/attestation-base-vector.json
       - run: cd adapters/base && forge test -vv
       - run: cd adapters/base && forge fmt --check
+      - run: pnpm --filter @evalnet/gateway test:base

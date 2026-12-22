@@ -46,6 +46,16 @@ export interface CaseRecord {
   verdict_error?: string;
   attestation?: Attestation;
   webhook?: WebhookState;
+  /** Settlement of the Base job this case evaluates. */
+  settlement?: SettlementState;
+}
+
+export interface SettlementState {
+  state: 'pending' | 'settled' | 'failed';
+  attempts: number;
+  /** Unix ms of the next attempt. */
+  next_at: number;
+  tx_hash?: string;
 }
 
 export interface WebhookState {
@@ -72,7 +82,9 @@ export interface PendingOpenRecord {
   amount: string;
   /** Settlement tx hash (facilitator), if reported. */
   transaction?: string;
-  /** Request origin — becomes job_ref.contract on open_case. */
+  /** job_ref.chain code (IF-0); absent = web2. */
+  chain?: number;
+  /** job_ref.contract on open_case: our origin, or the job's contract on another chain. */
   origin: string;
   /** job_ref.job_id used (or generated) for this request. */
   job_id: string;
@@ -209,6 +221,12 @@ export class JsonStore {
   listOpenCases(contract: string): CaseRecord[] {
     return Object.values(this.data.cases).filter(
       (c) => c.contract === contract && c.verdict_state === undefined,
+    );
+  }
+
+  listDueSettlements(nowMs: number): CaseRecord[] {
+    return Object.values(this.data.cases).filter(
+      (c) => c.settlement?.state === 'pending' && c.settlement.next_at <= nowMs,
     );
   }
 

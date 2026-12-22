@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildGatewayApp, processEvaluation, type GatewayDeps, type EvaluationOutcome, type OpenedOutcomeBody } from '../src/app.js';
 import { signAttestation } from '@evalnet/attestation';
+import { JobRefused, type BaseGateway } from '../src/base.js';
 import { JsonStore } from '../src/store.js';
 import { RevealScheduler } from '../src/revealer.js';
 import { HTTPFacilitatorClient } from '@x402/core/server';
@@ -29,6 +30,7 @@ const config = {
   RELAYER_ED25519_SK: '0x' + '11'.repeat(32),
   RELAYER_SECP256K1_SK: '0x' + '22'.repeat(32),
   PUBLIC_ORIGIN: 'https://gw.example',
+  BASE_RPC_URL: 'http://127.0.0.1:1',
   IPFS_GATEWAY_URL: 'amber-rational-canidae-672.mypinata.cloud',
   DATA_DIR: '/tmp/evalnet-gateway-app-test',
   PORT: 8081,
@@ -458,6 +460,69 @@ describe('job_id', () => {
       .set('content-type', 'application/json')
       .send(raw);
     expect(res.status).toBe(400);
+  });
+});
+
+describe('Base jobs', () => {
+  const contract = '0x' + 'ab'.repeat(20);
+  const baseBody = () => ({
+    ...validBody(),
+    job_ref: { chain: 'base-sepolia', contract, job_id: '7', submit_tx: '0x' + '1'.repeat(64) },
+  });
+  const withBase = (checkJob: BaseGateway['checkJob']) =>
+    buildGatewayApp({ ...deps, base: { checkJob, settle: async () => null } });
+
+  it('are checked before payment, opened under their own reference, and sold once', async () => {
+    const checked: unknown[] = [];
+    const app = withBase(async (req) => void checked.push(req));
+    const first = await paidPost(app, baseBody());
+    expect(first.status).toBe(202);
+    expect(checked[0]).toMatchObject({
+      contract,
+      jobId: '7',
+      specHash: first.body.spec_hash,
+      deliverableHash: first.body.deliverable_hash,
+      tier: 'medium',
+    });
+    expect(lastOpenArgs).toMatchObject({ chain: 2, jobRefContract: contract, jobRefJobId: '7' });
+
+    // A second evaluation of the job is never sold, whatever tier it asks for.
+    lastOpenArgs = undefined;
+    const again = await request(app)
+      .post('/v1/evaluations')
+      .send({ ...baseBody(), tier: 'high' });
+    expect(again.headers['payment-required']).toBeUndefined();
+    expect(lastOpenArgs).toBeUndefined();
+  });
+
+  it('are refused without charging when the job is unsuitable, unreadable or unsupported', async () => {
+    const cases: [ReturnType<typeof buildGatewayApp>, number, string][] = [
+      [withBase(() => Promise.reject(new JobRefused('too late'))), 400, 'too late'],
+      [withBase(() => Promise.reject(new Error('rpc secret url'))), 502, 'could not read the job'],
+      [buildGatewayApp(deps), 400, 'does not evaluate Base jobs'],
+    ];
+    for (const [app, status, message] of cases) {
+      const res = await request(app).post('/v1/evaluations').send(baseBody());
+      expect(res.status).toBe(status);
+      expect(res.body.error.message).toContain(message);
+      expect(JSON.stringify(res.body)).not.toContain('secret');
+      expect(res.headers['payment-required']).toBeUndefined();
+    }
+  });
+
+  it('need a lowercase address, a canonical id and the submission', async () => {
+    const app = withBase(async () => {});
+    const ref = baseBody().job_ref;
+    for (const bad of [
+      { ...ref, contract: contract.toUpperCase().replace('0X', '0x') },
+      { ...ref, job_id: '07' },
+      { ...ref, submit_tx: undefined },
+    ]) {
+      const res = await request(app)
+        .post('/v1/evaluations')
+        .send({ ...validBody(), job_ref: bad });
+      expect(res.status).toBe(400);
+    }
   });
 });
 

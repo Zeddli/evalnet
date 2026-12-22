@@ -78,6 +78,9 @@ export async function pollVerdicts(deps: VerdictDeps): Promise<void> {
           ...(rec.callback_url === undefined
             ? {}
             : { webhook: { state: 'pending', attempts: 0, next_at: 0 } }),
+          ...(attestation.job_ref.chain === 'base-sepolia'
+            ? { settlement: { state: 'pending', attempts: 0, next_at: 0 } }
+            : {}),
         });
         deps.log(`case ${rec.case_id}: ${attestation.outcome}, attestation signed`);
       }

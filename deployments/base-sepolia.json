@@ -1,0 +1,25 @@
+{
+  "network": "base-sepolia",
+  "chain_id": 84532,
+  "deployed_at": "2026-12-22T13:01:54.072Z",
+  "owner": "0x99A866B9abddd245485b2BCBCC39817d512Eb8AF",
+  "settler": "0xA5B53f2235c11543376A364631E2d796cEFe3008",
+  "trusted_signer": "0x8026f403a3224dd4783aaab2cf0608241f9aa0aa",
+  "usdc": {
+    "address": "0x07afb2d9c38eb4f90effb5530aa35e981a601cc6",
+    "tx_hash": "0xb3d5b53f135a29d29738b781becea685fc41f269e0abcc39351144ede864b6ea"
+  },
+  "implementation": {
+    "address": "0x241dea79a255588d43352fd9c2877ceab987168b",
+    "tx_hash": "0x87bea82abc0b6f79b9151c5edc92b31c675cc005e6fe1c7502ee7f59d6486a8e"
+  },
+  "commerce": {
+    "address": "0xd86ade5506fe3d2ccbfb82deea5274aba3726c3e",
+    "tx_hash": "0x8333bc875dcd079c3f75e8f3513e1cf15f73d00cbaf7c0455fc8ffc693955785"
+  },
+  "evaluator": {
+    "address": "0x2965c5a5fb5852d9902956b750e36d858ad6e65f",
+    "tx_hash": "0x46600cb95c1c54dfe9f9079707814e43b445d44e32391790875dfc0e4807d7ef"
+  },
+  "live_jobs": []
+}
