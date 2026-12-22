@@ -20,9 +20,17 @@ export {
   type ClaimWitness,
 } from "./claim.js";
 export {
+  NOTE_TREE_DEPTH,
+  notePath,
+  buildWithdrawWitness,
+  type WithdrawInput,
+  type WithdrawWitness,
+} from "./withdraw.js";
+export {
   groth16Prove,
   proveBallot,
   proveClaim,
+  proveWithdraw,
   verifyLocally,
   type BytesN32Hex,
   type NodeProveResult,

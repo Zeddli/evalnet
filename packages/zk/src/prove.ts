@@ -14,6 +14,7 @@ import type { Groth16ProofJson, SnarkProofAndSignals, VerificationKeyJson } from
 
 import { buildBallotWitness, type BallotInput } from "./witness.js";
 import { buildClaimWitness, type ClaimInput } from "./claim.js";
+import { buildWithdrawWitness, type WithdrawInput } from "./withdraw.js";
 import {
   toSorobanProof,
   toSorobanPublicInputs,
@@ -96,6 +97,18 @@ export async function proveClaim(
   artifacts: ProveOptions,
 ): Promise<NodeProveResult> {
   const witness = await buildClaimWitness(input);
+  return proveWitness(witness.circuitInput, witness.publicInputs, artifacts);
+}
+
+/**
+ * NODE API — prove a private withdrawal from the payout pool. Public inputs in
+ * order [root, note_nullifier, recipient, amount].
+ */
+export async function proveWithdraw(
+  input: WithdrawInput,
+  artifacts: ProveOptions,
+): Promise<NodeProveResult> {
+  const witness = await buildWithdrawWitness(input);
   return proveWitness(witness.circuitInput, witness.publicInputs, artifacts);
 }
 
