@@ -21,12 +21,13 @@ export const envSchema = z
     X402_FACILITATOR_URL: z.url(),
     OZ_RELAYER_API_KEY: z.string().min(1),
     PINATA_JWT: z.string().min(1),
-    /** Hostname only, e.g. "amber-rational-canidae-672.mypinata.cloud". */
+    /** IPFS HTTP gateway (the same variable the nodes read). */
     IPFS_GATEWAY_URL: z.string().min(1),
     DATA_DIR: z.string().min(1),
     PORT: z.coerce.number().int().positive().default(8081),
-  })
-  .strict();
+  });
+// Not .strict(): this parses the whole process.env, which always carries
+// unrelated variables (PATH, HOME, ...). Unknown keys are stripped instead.
 
 export type Config = z.infer<typeof envSchema>;
 

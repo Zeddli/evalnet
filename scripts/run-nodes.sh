@@ -5,8 +5,8 @@
 # Only the relayer key (and, for OpenRouter nodes, the OpenRouter key) is taken
 # from the repo .env, so the nodes never inherit the other secrets there.
 #
-#   scripts/run-nodes.sh          start a b c d
-#   scripts/run-nodes.sh a c      start a subset
+#   scripts/run-nodes.sh          start c e f g (the four registered demo nodes)
+#   scripts/run-nodes.sh c e      start a subset
 #   scripts/run-nodes.sh stop     stop the nodes this script started
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -25,7 +25,7 @@ if [ "${1:-}" = "stop" ]; then
 fi
 
 NODES=("$@")
-[ ${#NODES[@]} -gt 0 ] || NODES=(a b c d)
+[ ${#NODES[@]} -gt 0 ] || NODES=(c e f g)
 
 # The proving worker runs under plain Node and loads the compiled zk package.
 pnpm -s -C packages/zk build

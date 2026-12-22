@@ -24,14 +24,17 @@ import {
 
 const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 const DEFAULT_TIMEOUT_MS = 120_000;
-const DEFAULT_BACKOFF_MS: readonly number[] = [2_000, 8_000, 20_000];
+/** About 7 minutes per call; the shortest commit window is about 30 minutes. */
+const DEFAULT_BACKOFF_MS: readonly number[] = [5_000, 20_000, 60_000, 120_000, 240_000];
 const MAX_RETRY_AFTER_MS = 30_000;
 const BODY_SNIPPET = 200;
 
 const FAMILY_BY_VENDOR: ReadonlyMap<string, string> = new Map([
   ['z-ai', 'zhipu'],
   ['nvidia', 'nvidia'],
-  ['prime-intellect', 'prime_intellect'],
+  // INTELLECT-4 is post-trained from a DeepSeek base: lineage decides the family.
+  ['prime-intellect', 'deepseek'],
+  ['recursive', 'recursive'],
   ['google', 'google'],
   ['deepseek', 'deepseek'],
   ['moonshotai', 'moonshot'],

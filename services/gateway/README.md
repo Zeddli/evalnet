@@ -50,14 +50,11 @@ pnpm -C services/gateway exec tsx src/index.ts
 opens a real case:
 
 ```sh
-pnpm -C services/gateway e2e:testnet -- \
-  GATEWAY_SECRET=S… CASE_MANAGER_ID=C… BUYER_SECRET=S… [--tier medium]
+scripts/run-gateway.sh
+scripts/run-nodes.sh
+BUYER_SECRET=$(stellar keys secret evalnet-buyer) \
+  pnpm -C services/gateway e2e:testnet --tier=low --base-url=http://127.0.0.1:8787
 ```
 
-Requirements: CaseManager deployed on testnet (`deployments/testnet.json`),
-the gateway account holding XLM + a USDC trustline, and a buyer wallet with
-testnet USDC (e.g. https://faucet.circle.com/, per the Stellar x402 docs).
-
-> Status: as of T5-H1, CaseManager is NOT yet in deployments/testnet.json, so
-> the final on-chain step cannot run yet — the script reports this and exits
-> instead of faking it.
+The gateway account needs XLM and a USDC trustline; the buyer wallet needs
+testnet USDC (https://faucet.circle.com/, or a path payment from testnet XLM).

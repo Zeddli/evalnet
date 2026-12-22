@@ -22,6 +22,11 @@ describe('config', () => {
     expect(cfg.CASE_MANAGER_ID).toMatch(/^C[A-Z2-7]{55}$/);
   });
 
+  it('ignores unrelated process variables', () => {
+    const cfg = loadConfig({ ...VALID, PATH: '/usr/bin', HOME: '/home/x' });
+    expect(cfg).not.toHaveProperty('PATH');
+  });
+
   it('PORT defaults to 8081 when absent', () => {
     const { PORT: _port, ...noPort } = VALID;
     expect(loadConfig(noPort).PORT).toBe(8081);

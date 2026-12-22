@@ -1,26 +1,16 @@
 /**
- * T5-H1 e2e (NOT in CI): pay for POST /v1/evaluations with an x402 client
+ * Live e2e (NOT in CI): pay for POST /v1/evaluations with an x402 client
  * wallet and open a REAL case on Stellar testnet.
  *
- * Usage (repo root .env supplies most values):
- *   pnpm -C services/gateway e2e:testnet -- \
- *     GATEWAY_SECRET=S… CASE_MANAGER_ID=C… BUYER_SECRET=S… \
- *     [--tier medium] [--base-url http://localhost:8081]
+ *   BUYER_SECRET=$(stellar keys secret evalnet-buyer) \
+ *     pnpm -C services/gateway e2e:testnet --tier=low --base-url=http://127.0.0.1:8787
  *
- * Requirements:
- *  - CaseManager deployed on testnet and listed in deployments/testnet.json
- *    (as of writing it is NOT deployed — the script exits with a clear
- *    report and does NOT fake the on-chain step).
- *  - The gateway account (GATEWAY_SECRET) is the `gateway` configured in
- *    CaseManager.init, holds XLM for the on-chain fee, and holds a USDC
- *    trustline (x402 payments settle to it in USDC).
- *  - The buyer wallet holds testnet USDC. The Stellar docs point to
- *    https://faucet.circle.com/ for testnet USDC.
- *  - The gateway server is running (pnpm -C services/gateway exec tsx src/index.ts)
- *    with the same env.
+ * The buyer wallet needs testnet USDC (faucet.circle.com, or swap testnet XLM
+ * with a path payment). The gateway must be running (scripts/run-gateway.sh)
+ * and its account needs a USDC trustline. Secrets come from the environment
+ * only, never from argv.
  */
 
-import { loadConfig, loadEnvFile } from '../src/config.js';
 import { x402Client, x402HTTPClient } from '@x402/core/client';
 import { createEd25519Signer } from '@x402/stellar';
 import { ExactStellarScheme } from '@x402/stellar/exact/client';
@@ -35,39 +25,14 @@ function parseArgs(argv: string[]): Record<string, string> {
   return out;
 }
 
-loadEnvFile();
-
-const args = parseArgs(process.argv.slice(2));
+const args = parseArgs(process.argv.slice(2).filter((a) => a !== '--'));
 const env = {
-  GATEWAY_SECRET: args['gateway-secret'] ?? process.env['GATEWAY_SECRET'],
-  CASE_MANAGER_ID: args['case-manager-id'] ?? process.env['CASE_MANAGER_ID'],
-  BUYER_SECRET: args['buyer-secret'] ?? process.env['BUYER_SECRET'],
-  BASE_URL: args['base-url'] ?? process.env['GATEWAY_BASE_URL'] ?? 'http://localhost:8081',
-  TIER: args['tier'] ?? 'medium',
+  BUYER_SECRET: process.env['BUYER_SECRET'],
+  BASE_URL: args['base-url'] ?? process.env['GATEWAY_BASE_URL'] ?? 'http://127.0.0.1:8787',
+  TIER: args['tier'] ?? 'low',
 };
-
-// --- preconditions -----------------------------------------------------------
-
-const missing = Object.entries(env)
-  .filter(([k, v]) => v === undefined && k !== 'BUYER_SECRET')
-  .map(([k]) => k);
-if (missing.length > 0) {
-  console.error(`missing env/args: ${missing.join(', ')}`);
-  process.exit(2);
-}
-
-const cfg = loadConfig({
-  ...process.env,
-  GATEWAY_SECRET: env.GATEWAY_SECRET!,
-  CASE_MANAGER_ID: env.CASE_MANAGER_ID!,
-} as NodeJS.ProcessEnv);
-
-if (env.BUYER_SECRET === undefined) {
-  console.error(
-    'BUYER_SECRET missing: generate+fund a buyer wallet, e.g.\n' +
-      '  stellar keys generate evalnet-buyer --network testnet --fund\n' +
-      'then obtain testnet USDC (https://faucet.circle.com/) and set BUYER_SECRET=S…',
-  );
+if (!env.BUYER_SECRET) {
+  console.error('BUYER_SECRET is not set (see the header of this script)');
   process.exit(2);
 }
 
@@ -75,23 +40,38 @@ const buyerKeypair = (await import('@stellar/stellar-sdk')).Keypair.fromSecret(e
 
 console.log('=== evalnet gateway e2e (stellar:testnet) ===');
 console.log(`gateway api   : ${env.BASE_URL}`);
-console.log(`case manager  : ${cfg.CASE_MANAGER_ID}`);
-console.log(`gateway (G)   : derived from GATEWAY_SECRET`);
 console.log(`buyer (G)     : ${buyerKeypair.publicKey()}`);
 console.log(`tier          : ${env.TIER}`);
 
 const brief = {
   v: 1,
-  title: 'e2e: two-criterion smoke brief',
+  title: 'Product description for a reusable water bottle',
   criteria: [
-    { id: 'c1', text: 'Returns valid JSON', must: true, check: 'llm' as const },
+    {
+      id: 'states-capacity',
+      text: 'The text states the capacity in millilitres',
+      must: true,
+      check: 'mech' as const,
+      mech_spec: { kind: 'regex', pattern: '[0-9]+ ?ml' },
+    },
+    {
+      id: 'describes-product',
+      text: 'The text describes a reusable water bottle, names its material and gives at least one benefit for the buyer',
+      must: true,
+      check: 'llm' as const,
+    },
   ],
-  format: { mime: ['application/json'], max_bytes: 1048576 },
-  deadline: Math.floor(Date.now() / 1000) + 3600,
+  format: { mime: ['text/plain'], max_bytes: 4000 },
+  deadline: Math.floor(Date.now() / 1000) + 7200,
 };
 const deliverable = {
-  mime: 'application/json',
-  bytes_b64: Buffer.from(JSON.stringify({ answer: 'e2e', ok: true }), 'utf8').toString('base64'),
+  mime: 'text/plain',
+  bytes_b64: Buffer.from(
+    'The Tide bottle holds 750 ml and is made from double-walled stainless steel. ' +
+      'It keeps water cold for a full working day, and its wide mouth makes it easy to clean, ' +
+      'so you can stop buying single-use plastic.',
+    'utf8',
+  ).toString('base64'),
 };
 
 const body = JSON.stringify({ brief, deliverable, tier: env.TIER });

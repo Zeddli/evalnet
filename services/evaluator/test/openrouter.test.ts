@@ -74,10 +74,11 @@ describe('OpenRouterAdapter', () => {
 });
 
 describe('familyFromOpenRouterModel', () => {
-  it('maps the demo models to distinct families', () => {
+  it('maps models to the family of their lineage', () => {
     expect(familyFromOpenRouterModel('z-ai/glm-5.3:free')).toBe('zhipu');
     expect(familyFromOpenRouterModel('nvidia/nemotron-3-ultra-550b-a55b:free')).toBe('nvidia');
-    expect(familyFromOpenRouterModel('prime-intellect/intellect-4:free')).toBe('prime_intellect');
+    expect(familyFromOpenRouterModel('prime-intellect/intellect-4:free')).toBe('deepseek');
+    expect(familyFromOpenRouterModel('recursive/flint-v1.1:free')).toBe('recursive');
   });
 
   it('refuses router aliases and unknown vendors', () => {

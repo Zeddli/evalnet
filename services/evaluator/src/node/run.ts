@@ -60,7 +60,7 @@ export interface NodeRuntime {
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(here, '..', '..', '..');
+const repoRoot = path.resolve(here, '..', '..', '..', '..');
 const KEYS_DIR = path.join(repoRoot, 'circuits', 'keys');
 const SHA256SUMS_PATH = path.join(KEYS_DIR, 'SHA256SUMS');
 

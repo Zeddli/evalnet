@@ -13,8 +13,7 @@ import {
   pendingCases,
   processCase,
   runCycle,
-  type NodeRuntime,
-} from '../src/node/run.js';
+  type NodeRuntime, verifyKeys } from '../src/node/run.js';
 import { Keystore } from '../src/node/keystore.js';
 import { sealEnvelope } from '../src/envelope.js';
 import { testBrief } from './envelope.test.js';
@@ -299,5 +298,11 @@ describe('runCycle', () => {
 
     await runCycle(rt);
     expect(submitted.some((s) => s.fn === 'commit_ballot')).toBe(true);
+  });
+});
+
+describe('verifyKeys', () => {
+  it('accepts the committed canonical key set', async () => {
+    await expect(verifyKeys()).resolves.toBeUndefined();
   });
 });
