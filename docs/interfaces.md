@@ -293,7 +293,7 @@ REST
 | Route | Body / result |
 |---|---|
 | `POST /v1/evaluations` | Body `{brief, deliverable?: {mime, bytes_b64}, deliverable_url?, tier?: "low"\|"medium"\|"high", callback_url?, job_ref?, buyer_seed_commit?}`. No payment → `402` with x402 `PaymentRequired` (scheme `exact`, network `stellar:testnet`, asset USDC SAC, `amount` per tier). Paid → `202 {case_id, status:"opened", spec_hash, deliverable_hash, stellar:{contract, tx_hash}}` |
-| `GET /v1/evaluations/:case_id` | `200 {case_id, phase, outcome?, counts?, attestation?}`; also accepts the `job_id` of a paid request |
+| `GET /v1/evaluations/:case_id` | `200 {case_id, phase, outcome?, counts?, attestation?, settlement?}`; also accepts the `job_id` of a paid request |
 | `GET /v1/cases/:case_id/envelope` | `200 IF-4` (members only see their wrapped key work) |
 | `GET /v1/attestation/keys` | `200 {ed25519_pk, secp256k1_addr}` |
 | `POST /v1/attestations/verify` | Body IF-1 → `200 {valid: bool, reasons: [string]}` |
@@ -302,7 +302,15 @@ Fees per tier (USDC base units, 7 decimals on Stellar): low `5000000` (0.5), med
 
 Webhook: `POST callback_url` with body `{"event": "verdict", "attestation": IF-1}` and header `X-EvalNet-Signature: <hex ed25519 over sha256 of raw body>`. Up to 6 attempts with backoff. `callback_url` must be https on port 443 at a public address; redirects are not followed.
 
-`job_ref.job_id` (`[A-Za-z0-9][A-Za-z0-9._:-]{0,63}`) names one evaluation: repeating a request returns the same evaluation without charging again, reusing the id for other content is `bad_request`. `job_ref.contract` on-chain is always the gateway's configured `PUBLIC_ORIGIN`.
+`job_ref.job_id` (`[A-Za-z0-9][A-Za-z0-9._:-]{0,63}`) names one evaluation: repeating a request returns the same evaluation without charging again, reusing the id for other content is `bad_request`. For these web2 jobs `job_ref.contract` on-chain is always the gateway's configured `PUBLIC_ORIGIN`.
+
+**Base jobs (ERC-8183).** `job_ref = {chain: "base-sepolia", contract, job_id, submit_tx}`: the lowercase address of our commerce contract, the decimal job id, and the transaction in which the provider submitted. Before asking for payment the gateway checks on-chain that:
+- the job is `Submitted` and names our `EvalNetEvaluator` as evaluator;
+- its `description` contains `evalnet-spec:<spec_hash>` exactly once (`spec_hash` as in IF-4). The client writes it when creating the job, so nobody can have the work judged against another brief;
+- `submit_tx` submitted exactly this deliverable's hash;
+- `expiredAt` leaves time for every phase of the tier plus 10 minutes.
+
+One evaluation is ever sold per Base job, whoever pays. Once the verdict is signed the gateway calls `EvalNetEvaluator.settle` (up to 6 attempts with backoff), and `GET /v1/evaluations/:case_id` adds `settlement: {state: "pending"|"settled"|"failed", tx_hash?}`. Anyone holding the attestation can also call `settle` themselves.
 
 Not built: `deliverable_url`, MPP sessions, MCP over streamable HTTP.
 
