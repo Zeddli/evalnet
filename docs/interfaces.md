@@ -115,7 +115,7 @@ fn eligible(e) -> Vec<Address>;
 
 CaseManager
 ```rust
-fn init(e, admin: Address, registry: Address, verifier: Address, fee_token: Address, gateway: Address, escrow: Address);
+fn __constructor(e, admin: Address, registry: Address, verifier: Address, fee_token: Address, gateway: Address, escrow: Address, treasury: Address, payout_pool: Address, bond_amount: i128);
 fn open_case(e, caller: Address, job_ref: JobRef, spec_hash: BytesN<32>, deliverable_hash: BytesN<32>,
              tier: u32, fee: i128, buyer_seed_commit: BytesN<32>, gateway_seed_commit: BytesN<32>) -> u64;
              // caller ∈ {gateway, escrow}, require_auth; fee transferred in
@@ -124,7 +124,7 @@ fn post_bond(e, case_id: u64, operator: Address);                // operator.req
 fn commit_ballot(e, case_id: u64, nullifier: BytesN<32>, vote_commit: BytesN<32>, proof: Groth16Proof); // no auth: proof is the auth
 fn reveal_ballot(e, case_id: u64, nullifier: BytesN<32>, vote: u32, salt: BytesN<32>);
 fn finalize(e, case_id: u64) -> u32;                             // anyone, after reveal deadline or when all revealed
-fn claim(e, case_id: u64, nullifier: BytesN<32>, note_commit: BytesN<32>, proof: Groth16Proof);
+fn claim(e, case_id: u64, nullifier: BytesN<32>, note_commit: BytesN<32>, proof: Groth16Proof); // moves the payout into PayoutPool as note_commit
 fn get_case(e, case_id: u64) -> CaseView;
 ```
 - Seed salts: `buyer_seed_commit = sha256(buyer_salt)`; `seed = Poseidon(fr(buyer_salt), fr(gateway_salt), fr(prng_u256))` where `fr(x)` = 32 bytes with the top 3 bits cleared (fits < r). Who holds each salt (frozen 21 Dec):
@@ -171,9 +171,22 @@ Errors (`#[contracterror]`, shared numbering)
 
 Groth16Verifier
 ```rust
-fn __constructor(e, admin: Address, ballot_vk: VerificationKey, claim_vk: VerificationKey); // set atomically at deploy (no init front-running)
+fn __constructor(e, admin: Address, ballot_vk: VerificationKey, claim_vk: VerificationKey, withdraw_vk: VerificationKey); // set atomically at deploy (no init front-running)
 fn verify(e, circuit: u32 /*1=ballot,2=claim,3=withdraw*/, proof: Groth16Proof, public_inputs: Vec<BytesN<32>>) -> bool;
 ```
+
+PayoutPool (T3 Option B): claimed payouts become notes that are withdrawn to any address without naming the evaluator or the case.
+```rust
+fn __constructor(e, admin: Address, verifier: Address, token: Address);
+fn set_depositor(e, depositor: Address);   // once, admin; the CaseManager
+fn insert(e, note_commit: BytesN<32>, amount: i128) -> u32; // depositor only, after the transfer; returns the leaf index
+fn withdraw(e, root: BytesN<32>, note_nullifier: BytesN<32>, recipient: Address, amount: i128, proof: Groth16Proof); // no auth: proof is the auth
+fn recipient_hash(e, recipient: Address) -> BytesN<32>;
+fn get_root(e) -> BytesN<32>;  fn is_known_root(e, root) -> bool;  // current and 32 latest roots
+fn is_spent(e, note_nullifier) -> bool;  fn next_index(e) -> u32;  fn total_notes(e) -> i128;
+fn get_leaves(e, start: u32, limit: u32 /*<=100*/) -> Vec<BytesN<32>>;
+```
+Events: `("note","inserted")` → `(index, note_commit, amount, root)`; `("note","withdrawn")` → `(note_nullifier, amount)`. Errors 101–110 (`PoolError`). Amounts are public, so a withdrawal hides only among notes of the same amount.
 
 Deadlines per tier (ledgers, ~5 s each; demo values, configurable at init)
 | Tier | seed | bond | commit | reveal | claim |
@@ -280,14 +293,18 @@ REST
 | Route | Body / result |
 |---|---|
 | `POST /v1/evaluations` | Body `{brief, deliverable?: {mime, bytes_b64}, deliverable_url?, tier?: "low"\|"medium"\|"high", callback_url?, job_ref?, buyer_seed_commit?}`. No payment → `402` with x402 `PaymentRequired` (scheme `exact`, network `stellar:testnet`, asset USDC SAC, `amount` per tier). Paid → `202 {case_id, status:"opened", spec_hash, deliverable_hash, stellar:{contract, tx_hash}}` |
-| `GET /v1/evaluations/:case_id` | `200 {case_id, phase, outcome?, counts?, attestation?}` |
+| `GET /v1/evaluations/:case_id` | `200 {case_id, phase, outcome?, counts?, attestation?}`; also accepts the `job_id` of a paid request |
 | `GET /v1/cases/:case_id/envelope` | `200 IF-4` (members only see their wrapped key work) |
 | `GET /v1/attestation/keys` | `200 {ed25519_pk, secp256k1_addr}` |
 | `POST /v1/attestations/verify` | Body IF-1 → `200 {valid: bool, reasons: [string]}` |
 
 Fees per tier (USDC base units, 7 decimals on Stellar): low `5000000` (0.5), medium `10000000` (1.0), high `15000000` (1.5).
 
-Webhook: `POST callback_url` with body `{"event": "verdict", "attestation": IF-1}` and header `X-EvalNet-Signature: <hex ed25519 over sha256 of raw body>`. Retries with backoff up to 6 times.
+Webhook: `POST callback_url` with body `{"event": "verdict", "attestation": IF-1}` and header `X-EvalNet-Signature: <hex ed25519 over sha256 of raw body>`. Up to 6 attempts with backoff. `callback_url` must be https on port 443 at a public address; redirects are not followed.
+
+`job_ref.job_id` (`[A-Za-z0-9][A-Za-z0-9._:-]{0,63}`) names one evaluation: repeating a request returns the same evaluation without charging again, reusing the id for other content is `bad_request`. `job_ref.contract` on-chain is always the gateway's configured `PUBLIC_ORIGIN`.
+
+Not built: `deliverable_url`, MPP sessions, MCP over streamable HTTP.
 
 Errors: JSON `{"error": {"code": "string", "message": "string"}}`; codes `bad_request`, `payment_required`, `not_found`, `brief_invalid`, `too_large`, `upstream_unavailable`.
 

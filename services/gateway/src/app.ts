@@ -234,7 +234,8 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
     res.json({
       case_id: rec.case_id,
       status: 'opened',
-      phase: rec.phase ?? 'Seeding',
+      // Unknown for cases of an older deployment, which are not followed.
+      ...(rec.contract === undefined ? {} : { phase: rec.phase ?? 'Seeding' }),
       ...(rec.attestation === undefined
         ? {}
         : {

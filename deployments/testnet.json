@@ -382,6 +382,21 @@
         "reveal_ballot.node-g": "d008d80881f72ec5ef24a9964bbfa6bc2b62659e7865fed3815ca8300f391c4d",
         "claim.node-g": "69673ee3f54bb988b08275c49812204a1ce61e1d77b75b303a93c21cdb4dbd55"
       }
+    },
+    {
+      "case_id": "6383563",
+      "case_manager": "CCHNZTMQQGJLEQYNDYDJWRYROMJXR266TDSOPLPMQBR64ZSIWM4U7QUC",
+      "result": "PASS 4-0",
+      "open_tx": "c80c0e78cf93a1d950d24c7431af26527dd9930988b3e8b854dd226f55b8831a",
+      "finalize_tx": "8d3b12fffea5422b15ce6eb19d4c237eddaf7852bc19fc2d8836c6ca76e1997c",
+      "claim_txs": [
+        "809df19a35b6ef87f58b5b73514ecc0b013eb6d5c64b4f2e52bec318235f05de",
+        "d5f4f7156572e6a63aceb89b09763686f65a4f87da324eeddfdb67f11dbb5941",
+        "73ba2bbd518a22cf7947f187a90dc2ff714205808efab7d8122d1f1b5f238fd5",
+        "3b0c3d78aec98b4e3cce531aeeedba5a8b5c8a581a242e2ee6c8971289c23772"
+      ],
+      "private_withdrawal_tx": "3cb290610d8279fac597330df2152ffd3c99c6aeb1a0fe7b6e7eb3639131fb0e",
+      "note": "First case paying into the PayoutPool; one of the four equal notes was withdrawn to a fresh account."
     }
   ],
   "payout-pool": {
