@@ -11,6 +11,10 @@ MODEL="${2:-gemini-4-hydrogen-high}"
 NAME="$(basename "$PROMPT" .md)"
 WORK="$HOME/.cache/evalnet-gemini/$NAME"
 [ -d "$WORK" ] || git clone -q --no-hardlinks . "$WORK"
+# Node packages: installed here from the lockfile (no install scripts), because
+# the sandbox has no package store and Gemini must not choose dependencies.
+[ -d "$WORK/node_modules" ] || pnpm -C "$WORK" install --frozen-lockfile --ignore-scripts --silent
+NODE_DIR="$(dirname "$(dirname "$(realpath "$(command -v node)")")")"
 AGY="$(realpath "$(command -v agy)")"
 STATE="$HOME/.gemini/antigravity-cli"
 
@@ -32,8 +36,8 @@ bwrap --die-with-parent --unshare-pid --proc /proc --dev /dev --tmpfs /tmp \
   --tmpfs "$HOME" --ro-bind "$AGY" "$AGY" --tmpfs "$STATE" "${BIND[@]}" \
   --ro-bind "$HOME/.rustup" "$HOME/.rustup" --ro-bind "$HOME/.cargo/bin" "$HOME/.cargo/bin" \
   --ro-bind "$HOME/.cargo/registry" "$HOME/.cargo/registry" \
-  --bind "$WORK" "$WORK" --chdir "$WORK" \
-  --clearenv --setenv HOME "$HOME" --setenv PATH "$HOME/.cargo/bin:/usr/bin:/bin" \
+  --ro-bind "$NODE_DIR" "$NODE_DIR" --bind "$WORK" "$WORK" --chdir "$WORK" \
+  --clearenv --setenv HOME "$HOME" --setenv PATH "$NODE_DIR/bin:$HOME/.cargo/bin:/usr/bin:/bin" \
   --setenv CARGO_NET_OFFLINE true --setenv LANG C.UTF-8 \
   "${CMD[@]}"
 echo "--- changed files in $WORK"

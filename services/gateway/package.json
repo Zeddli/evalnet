@@ -12,7 +12,9 @@
     "e2e:testnet": "tsx scripts/e2e-testnet.ts"
   },
   "dependencies": {
+    "@evalnet/attestation": "workspace:*",
     "@evalnet/evaluator": "workspace:*",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@stellar/stellar-sdk": "17.5.0",
     "@x402/core": "2.34.0",
     "@x402/express": "2.34.0",
