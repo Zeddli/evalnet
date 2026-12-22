@@ -58,7 +58,8 @@ for x in "${NODES[@]}"; do
       OPENROUTER_API_KEY="${OPENROUTER_API_KEY:-$OPENROUTER_KEY}"
     fi
     set +a
-    exec pnpm -s -C services/evaluator node:run
+    # One process, no pnpm/tsx wrappers, so `stop` reaches the node itself.
+    cd services/evaluator && exec node --import tsx src/node/run.ts
   ) >>"$RUN/node-$x.log" 2>&1 &
   echo $! >"$RUN/node-$x.pid"
   echo "started node-$x (pid $!, log .run/node-$x.log)"

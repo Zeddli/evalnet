@@ -37,6 +37,6 @@ DATA_DIR="$RUN/gateway"
 PORT=8787
 export CASE_MANAGER_ID REGISTRY_ID GATEWAY_SECRET PAY_TO DATA_DIR PORT
 
-(cd services/gateway && exec ./node_modules/.bin/tsx src/index.ts) >>"$RUN/gateway.log" 2>&1 &
+(cd services/gateway && exec node --import tsx src/index.ts) >>"$RUN/gateway.log" 2>&1 &
 echo $! >"$PIDFILE"
 echo "started gateway (pid $!, log .run/gateway.log)"

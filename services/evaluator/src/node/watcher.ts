@@ -89,13 +89,13 @@ export function decodeSelectedEvents(page: WatchPage, contractId: string): Selec
     if (!Array.isArray(members) || members.some((m) => typeof m !== 'string')) {
       throw new WatcherError(`event ${ev.id}: members is not Vec<Address>`);
     }
-    if (!Buffer.isBuffer(root) || root.length !== 32) {
+    if (!(root instanceof Uint8Array) || root.length !== 32) {
       throw new WatcherError(`event ${ev.id}: committee_root is not BytesN<32>`);
     }
     out.push({
       caseId,
       members: members as string[],
-      committeeRoot: '0x' + (root as Buffer).toString('hex'),
+      committeeRoot: '0x' + Buffer.from(root).toString('hex'),
       ledger: ev.ledger,
       eventId: ev.id,
     });

@@ -225,14 +225,15 @@ export async function processCase(rt: NodeRuntime, caseId: bigint): Promise<Proc
       rt.config.CASE_MANAGER_ID,
       caseId,
     );
-    const view = onChain as { spec_hash?: Buffer; deliverable_hash?: Buffer } | null;
-    const expected =
-      view?.spec_hash instanceof Buffer && view?.deliverable_hash instanceof Buffer
-        ? {
-            specHash: '0x' + view.spec_hash.toString('hex'),
-            deliverableHash: '0x' + view.deliverable_hash.toString('hex'),
-          }
-        : null;
+    const view = onChain as { spec_hash?: unknown; deliverable_hash?: unknown } | null;
+    // The hashes on chain are what the vote is about: never judge without them.
+    if (!(view?.spec_hash instanceof Uint8Array) || !(view.deliverable_hash instanceof Uint8Array)) {
+      throw new Error('get_case returned no spec_hash/deliverable_hash');
+    }
+    const expected = {
+      specHash: '0x' + Buffer.from(view.spec_hash).toString('hex'),
+      deliverableHash: '0x' + Buffer.from(view.deliverable_hash).toString('hex'),
+    };
     const fetched = await fetchAndVerifyCase({
       gatewayUrl: rt.config.GATEWAY_URL,
       ipfsGatewayUrl: rt.config.IPFS_GATEWAY_URL,

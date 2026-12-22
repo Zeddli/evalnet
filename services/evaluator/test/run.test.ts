@@ -192,7 +192,12 @@ describe('processCase', () => {
         return '{"pass":true,"evidence":"ok"}';
       },
     };
-    const rt = await runtimeFor({ keystore: ks, fetchImpl: get, adapter });
+    const rt = await runtimeFor({
+      keystore: ks,
+      fetchImpl: get,
+      adapter,
+      caseView: caseView(envelope.spec_hash, envelope.deliverable_hash),
+    });
     const res = await processCase(rt, 1n);
     expect(res).toEqual({ outcome: 'judged', vote: 0, via: 'hash_mismatch' });
     expect(modelCalled).toBe(0);

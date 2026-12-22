@@ -210,12 +210,47 @@
     "stake_xlm": 100,
     "nodes": [
       {
+        "name": "node-c",
+        "address": "GC753ML3SKW47DGCXKL4GSKBAHCTEBLX567IDDHFJBCGGEHPWEETVXWW",
+        "model": "z-ai/glm-5.3:free",
+        "declared_family": "zhipu",
+        "model_backend": "OpenRouter",
+        "register_tx": "e2c5192dadb0c0e38f9e3b47daaab7131abafbd661cfbec13b6f214adcfd0ff7"
+      },
+      {
+        "name": "node-e",
+        "address": "GBIJNGY44RO2H5JUWGZCDEIC3E2HQIR3RYWMK5QZ54CPNB3L3VJZIFKX",
+        "model": "gemini-helium-low",
+        "declared_family": "google",
+        "model_backend": "Antigravity CLI",
+        "register_tx": "862a52f24e1fbe4dcdbc15a60825d36a32200a827922169a725cf13f6f4c1873"
+      },
+      {
+        "name": "node-f",
+        "address": "GAFP3HBDTJGP2PBNJUZ7AK7KJBPEFNBE7FSJ5DJWO5EJCNINCUSBYXQH",
+        "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+        "declared_family": "nvidia",
+        "model_backend": "OpenRouter",
+        "register_tx": "f0decc20dbc67b81c5335f2adee8ca84e8fc104ed399f26f4ab2867f42953851"
+      },
+      {
+        "name": "node-g",
+        "address": "GDS2CUJO5C6GPUHGS3WECYZU2PTRPVDNY2AWRPJYU2QMOQVDIUXW2XUQ",
+        "model": "recursive/flint-v1.1:free",
+        "declared_family": "recursive",
+        "model_backend": "OpenRouter",
+        "register_tx": "a6ea06610be5b2bdb545071244c8d7d76b2ad14d5f6d41b29ca73296fdc6e8c4"
+      }
+    ],
+    "retired": [
+      {
         "name": "node-a",
         "address": "GAB2RCUG7ISUKHIKHK6GF4XCMDOKF2NDI73HVLYYP2CCNHQJTRHS3XEO",
         "model": "deepseek-v4.1-flash",
         "declared_family": "deepseek",
         "model_backend": "CodeBuddy CLI",
-        "register_tx": "57b35a1105294a0679dad3bc2350a2bc6b81c0a54f06123689c51242f4d486bb"
+        "register_tx": "57b35a1105294a0679dad3bc2350a2bc6b81c0a54f06123689c51242f4d486bb",
+        "request_exit_tx": "24d5744bedb3d9fb0f9d2ae7654ce647c93b4792cf5dad69f5651cba1947d15d"
       },
       {
         "name": "node-b",
@@ -223,15 +258,8 @@
         "model": "kimi-k3",
         "declared_family": "moonshot",
         "model_backend": "CodeBuddy CLI",
-        "register_tx": "9f93ab89cb09160eea6fc53ccaa85d39b97109afd27207f868a7bd3ecb9db2c3"
-      },
-      {
-        "name": "node-c",
-        "address": "GC753ML3SKW47DGCXKL4GSKBAHCTEBLX567IDDHFJBCGGEHPWEETVXWW",
-        "model": "glm-5.3",
-        "declared_family": "zhipu",
-        "model_backend": "CodeBuddy CLI",
-        "register_tx": "e2c5192dadb0c0e38f9e3b47daaab7131abafbd661cfbec13b6f214adcfd0ff7"
+        "register_tx": "9f93ab89cb09160eea6fc53ccaa85d39b97109afd27207f868a7bd3ecb9db2c3",
+        "request_exit_tx": "fe9018fb8c175de5261933c4ef0ba1eae0e7d297af138924efe82e4dd126939c"
       },
       {
         "name": "node-d",
@@ -239,7 +267,8 @@
         "model": "minimax-m3.1-flash",
         "declared_family": "minimax",
         "model_backend": "CodeBuddy CLI",
-        "register_tx": "1515ec347719344847ee23bc84c95ca8118e460e1becfd240e66ad366553b65d"
+        "register_tx": "1515ec347719344847ee23bc84c95ca8118e460e1becfd240e66ad366553b65d",
+        "request_exit_tx": "8eba83af125c448f7a688f73ae8a77b50bd489f5a3bbb7bfb76b2b78d5d1482b"
       }
     ]
   }

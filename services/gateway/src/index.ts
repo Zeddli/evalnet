@@ -34,7 +34,7 @@ if (config.REGISTRY_ID) {
     config.REGISTRY_ID,
   );
   envelopeWatcher = new EnvelopeWatcher(
-    { events: rpcServer, registry, store, caseManagerId: config.CASE_MANAGER_ID, pinataJwt: config.PINATA_JWT },
+    { events: rpcServer, registry, store, caseManagerId: config.CASE_MANAGER_ID, pinataJwt: config.PINATA_JWT, log: (msg) => console.log(msg) },
     { pollMs: 5000 },
   );
 }
