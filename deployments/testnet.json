@@ -271,5 +271,36 @@
         "request_exit_tx": "8eba83af125c448f7a688f73ae8a77b50bd489f5a3bbb7bfb76b2b78d5d1482b"
       }
     ]
-  }
+  },
+  "live_cases": [
+    {
+      "case_id": 0,
+      "date": "2026-12-22",
+      "case_manager": "CAEWUEFGE3LT2RAIUSCB2QDCEIIIKUOX2N5P34QTYSNBV6B56Y6LKKZF",
+      "outcome": "PASS",
+      "approve": 3,
+      "reject": 1,
+      "fee_stroops": 5000000,
+      "per_winner_payout_stroops": 2666666,
+      "txs": {
+        "open_case": "2c65d5580dba1d699a2ca07d99b1138de11457c20300991b3f2e12a0eeb45f38",
+        "post_bond.node-c": "1887cfbe6b9cf3735fa2ecc37c25503a8ca4eacfc42d4598bb576618f7716d38",
+        "commit_ballot.node-c": "b9212042b62831943783bfea343ceab4cddf6593e5f238412ae48d2f8580ae84",
+        "reveal_ballot.node-c": "a8dbf5ac9b72ae76d9cdcaf933f941372d1f5ea0ab1d5626ec8f1d261d957671",
+        "finalize": "dcf5d94cbdeea7e5f167b89ffdce14f86bace1d963db6e93aee6221d2a85aa16",
+        "post_bond.node-e": "bf081315baad071592ba6eda795053941d57319cff5ff086b5547bd15367655a",
+        "commit_ballot.node-e": "69cebe3f63ffc5e2ea0f1b605d8ede22e9b13903f5c41baa10f8d41198c3241e",
+        "reveal_ballot.node-e": "a6f196c19f34a038da3ef5db664f8e16ccdf82739e41c98c062f101e8014ded5",
+        "claim.node-e": "fdadb3ab170ac4b467d7b02a0839d10af705e85d7928d618044ad20e842fd5c5",
+        "post_bond.node-f": "e5d10b573187c902650a8a797479c9ed4eb91960ca19b6bb2bb4b3a8c6239eec",
+        "commit_ballot.node-f": "2ef71c402f7b84a5bd3abc611ae5edfd5a3624a2e23b0f684a3bae1c9a452ad3",
+        "reveal_ballot.node-f": "21b543632555dc81dcffcd5aa596f380dc09ddf38a5a8e80b11b55304a925937",
+        "claim.node-f": "12b466133a07387831b266ac6551523b4c930cc1946b231626e3107e82318034",
+        "post_bond.node-g": "852a0da2b3a530d07d471fc9c3d8696ab97c9dabdfa13dcff3d5bc6d16bff385",
+        "commit_ballot.node-g": "08585193e58e87d01ce3c51f42f0f28bcf4cb93ce8a64c9ee5782adf2515e5dc",
+        "reveal_ballot.node-g": "9ddecc8f27ec6be9bb96c62b4f242a86a9d035ce88f4338bd7e7896bae228d3a",
+        "claim.node-g": "3b5b25639ed8087858a4a8b3e28392efc50456c3edcb08e4b00919fc81e98179"
+      }
+    }
+  ]
 }
