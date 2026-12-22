@@ -15,6 +15,7 @@ evalnet-shared = { path = "../shared" }
 soroban-sdk = { workspace = true, features = ["testutils"] }
 evalnet-case-manager = { path = "../case-manager" }
 evalnet-registry = { path = "../registry" }
+evalnet-payout-pool = { path = "../payout-pool" }
 groth16-verifier = { path = "../groth16-verifier" }
 serde_json = "1"
 

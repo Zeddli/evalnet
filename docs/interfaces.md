@@ -202,6 +202,9 @@ Poseidon: circomlib BN254 Poseidon (`circomlibjs.buildPoseidon`), t = inputs + 1
 Ballot circuit public inputs, in this order: `[case_id, committee_root, nullifier, vote_commit]`
 Private: `sk, path_elements[4], path_index[4] (bits), vote, salt`.
 
+Withdraw circuit public inputs, in this order: `[root, note_nullifier, recipient, amount]`
+Private: `note_secret, ballot_nullifier (the claim's nullifier), path`. Proves `note_commit = Poseidon(note_secret, amount, ballot_nullifier)` is a leaf of the pool's depth-16 tree under `root`, and `note_nullifier = Poseidon(note_secret, ballot_nullifier)`. `recipient = sha256(xdr(address) || xdr(pool address))` with the first byte 0.
+
 Claim circuit public inputs, in this order: `[case_id, nullifier, note_commit, amount]`
 Private: `sk, note_secret`. Proves `nullifier = Poseidon(sk, case_id)` and `note_commit = Poseidon(note_secret, amount, nullifier)`.
 - `amount` is public (frozen 21 Dec): the contract sets it to the case's `per_winner_payout` and checks the proof against it. Every winner of a case gets the same amount, so it reveals nothing about who voted how.

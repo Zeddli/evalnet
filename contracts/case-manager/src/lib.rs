@@ -29,13 +29,11 @@
 //! stored commit. Finalize tallies votes in **nullifier commit order**
 //! with `None` padding (privacy: slots never map to members) and settles
 //! via `case_core::settle` (fee_evaluators = full fee; protocol cut 0 for
-//! the MVP). Winner payouts stay IN the contract as recorded
-//! `PayoutNote`s — T3 adds the private withdrawal path against those
-//! notes; there is no direct winner transfer here.
+//! the MVP). Winner claims transfer `per_winner_payout` into the configured
+//! `PayoutPool` and insert the note commitment there for private withdrawal.
 //!
 //! Extra read-only views beyond IF-2: `get_seed` (recomputation/testing
-//! support for the frozen sortition), `get_next_case_id`,
-//! `get_winners` and `get_payout_notes` (T3 withdrawal path input).
+//! support for the frozen sortition), `get_next_case_id`, and `get_winners`.
 //!
 //! # Known limits (H2a)
 //!
@@ -53,7 +51,7 @@
 //!
 //! Storage layout: instance storage is loaded on every call and
 //! size-capped, so it holds ONLY configuration (admin, registry, verifier,
-//! fee token, gateway, escrow, treasury, bond amount, next_case_id). Case
+//! fee token, gateway, escrow, treasury, payout_pool, bond amount, next_case_id). Case
 //! state lives in persistent storage under `DataKey::Case(id)`. Instance
 //! (+ code) TTLs are NOT extended by calls: that rent is thousands of XLM
 //! on testnet and would land on whichever relayed ballot came along when
@@ -115,6 +113,11 @@ pub trait VerifierClientInterface {
         proof: Groth16Proof,
         public_inputs: Vec<BytesN<32>>,
     ) -> Result<bool, Error>;
+}
+
+#[contractclient(name = "PayoutPoolClient")]
+pub trait PayoutPoolClientInterface {
+    fn insert(env: Env, note_commit: BytesN<32>, amount: i128) -> u32;
 }
 
 /// IF-2 events (topics → data).
@@ -254,17 +257,6 @@ pub struct BallotRecord {
     pub vote: Option<u32>,
 }
 
-/// A recorded winner payout note (IF-2 claim). Funds stay in the
-/// contract; T3 adds the private withdrawal path against these notes —
-/// there is NO direct transfer to the claimant here.
-#[contracttype]
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PayoutNote {
-    pub case_id: u64,
-    pub note_commit: BytesN<32>,
-    pub amount: i128,
-}
-
 #[contracttype]
 #[derive(Clone)]
 enum DataKey {
@@ -276,6 +268,7 @@ enum DataKey {
     Gateway,
     Escrow,
     Treasury,
+    PayoutPool,
     BondAmount,
     NextCaseId,
     // Per-item data: persistent storage.
@@ -287,9 +280,6 @@ enum DataKey {
     Winners(u64),
     /// `(case_id, nullifier)` → already claimed (one claim per winner).
     Claimed(u64, BytesN<32>),
-    /// Recorded `PayoutNote`s in claim order; funds stay in the contract
-    /// until the T3 private withdrawal path consumes them.
-    PayoutNotes(u64),
     /// Unclaimed winner amounts already swept to the treasury.
     Swept(u64),
 }
@@ -309,6 +299,7 @@ impl CaseManager {
         gateway: Address,
         escrow: Address,
         treasury: Address,
+        payout_pool: Address,
         bond_amount: i128,
     ) {
         admin.require_auth();
@@ -320,6 +311,7 @@ impl CaseManager {
         cfg_set(&e, &DataKey::Gateway, &gateway);
         cfg_set(&e, &DataKey::Escrow, &escrow);
         cfg_set(&e, &DataKey::Treasury, &treasury);
+        cfg_set(&e, &DataKey::PayoutPool, &payout_pool);
         cfg_set(&e, &DataKey::BondAmount, &bond_amount);
         // Number cases from the deployment ledger, not from 0: a nullifier is
         // Poseidon(sk, case_id), so a reused id would let an old ballot proof
@@ -909,11 +901,9 @@ impl CaseManager {
             registry.set_busy(&cand.addr, &BUSY_DECREMENT);
         }
 
-        let abstain = case
-            .committee
-            .len()
-            .saturating_sub(case.approve)
-            .saturating_sub(case.reject);
+        // IF-1: every seat that did not reveal abstains, vacant seats included,
+        // so approve + reject + abstain is always n(tier).
+        let abstain = tier.n() - case.approve - case.reject;
         CaseVerdict {
             case_id,
             outcome: case.outcome,
@@ -927,9 +917,9 @@ impl CaseManager {
 
     /// IF-2 `claim`. NO auth — the claim circuit proof over
     /// `[fr(case_id), nullifier, note_commit, fr(per_winner_payout)]` is
-    /// the auth (a relayer cannot redirect the note). Records a
-    /// `PayoutNote`; funds STAY in the contract (T3 adds the private
-    /// withdrawal path — there is no direct transfer here).
+    /// the auth (a relayer cannot redirect the note). Transfers
+    /// `per_winner_payout` to the configured `PayoutPool` and inserts
+    /// `note_commit` into its Merkle tree.
     pub fn claim(
         e: Env,
         case_id: u64,
@@ -972,15 +962,15 @@ impl CaseManager {
 
         data_set(&e, &claimed_key, &true);
         extend_data_ttl(&e, &claimed_key);
-        let mut notes = data_get::<Vec<PayoutNote>>(&e, &DataKey::PayoutNotes(case_id))
-            .unwrap_or_else(|| Vec::new(&e));
-        notes.push_back(PayoutNote {
-            case_id,
-            note_commit,
-            amount: case.per_winner_payout,
-        });
-        data_set(&e, &DataKey::PayoutNotes(case_id), &notes);
-        extend_data_ttl(&e, &DataKey::PayoutNotes(case_id));
+        if case.per_winner_payout > 0 {
+            let pool_addr: Address = cfg_get(&e, &DataKey::PayoutPool).unwrap();
+            fee_token(&e).transfer(
+                &e.current_contract_address(),
+                &pool_addr,
+                &case.per_winner_payout,
+            );
+            pool_client(&e).insert(&note_commit, &case.per_winner_payout);
+        }
         CaseClaimed { case_id, nullifier }.publish(&e);
         Ok(())
     }
@@ -1064,16 +1054,6 @@ impl CaseManager {
         get_case(&e, case_id)?;
         Ok(data_get::<Vec<BytesN<32>>>(&e, &DataKey::Winners(case_id))
             .unwrap_or_else(|| Vec::new(&e)))
-    }
-
-    /// Non-IF-2 read-only view: recorded payout notes in claim order
-    /// (funds stay in the contract until T3 withdraws against them).
-    pub fn get_payout_notes(e: Env, case_id: u64) -> Result<Vec<PayoutNote>, Error> {
-        get_case(&e, case_id)?;
-        Ok(
-            data_get::<Vec<PayoutNote>>(&e, &DataKey::PayoutNotes(case_id))
-                .unwrap_or_else(|| Vec::new(&e)),
-        )
     }
 }
 
@@ -1341,6 +1321,12 @@ fn fee_token(e: &Env) -> soroban_sdk::token::Client<'_> {
 fn verifier_client(e: &Env) -> Groth16VerifierClient<'_> {
     let verifier: Address = cfg_get(e, &DataKey::Verifier).unwrap();
     Groth16VerifierClient::new(e, &verifier)
+}
+
+/// Typed client for the configured PayoutPool.
+fn pool_client(e: &Env) -> PayoutPoolClient<'_> {
+    let pool: Address = cfg_get(e, &DataKey::PayoutPool).unwrap();
+    PayoutPoolClient::new(e, &pool)
 }
 
 // ---------------------------------------------------------------------------

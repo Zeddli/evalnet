@@ -6,8 +6,8 @@
  * through tsx's module wrapper. The evaluator spawns it with process.execPath.
  *
  * Protocol:
- *   stdin:  { circuit: "ballot"|"claim", input: {...} }
- *           (all big integers as decimal strings; idCommits as decimal strings)
+ *   stdin:  { circuit: "ballot"|"claim"|"withdraw", input: {...} }
+ *           (all big integers as decimal strings; idCommits and leaves as arrays)
  *   stdout: { proof: { a: hex, b: hex, c: hex }, publicInputs: [hex, ...] }
  *           in the Soroban byte layout (IF-2) and IF-3 public-input order.
  *
@@ -36,6 +36,11 @@ const ARTIFACTS = {
     wasm: path.join(keysDir, "claim.wasm"),
     zkey: path.join(keysDir, "claim.zkey"),
     vkey: path.join(keysDir, "claim_vkey.json"),
+  },
+  withdraw: {
+    wasm: path.join(keysDir, "withdraw.wasm"),
+    zkey: path.join(keysDir, "withdraw.zkey"),
+    vkey: path.join(keysDir, "withdraw_vkey.json"),
   },
 };
 
@@ -94,8 +99,8 @@ async function main() {
 
   const request = await readStdin();
   const { circuit, input } = request ?? {};
-  if (circuit !== "ballot" && circuit !== "claim") {
-    throw new Error(`circuit must be "ballot" or "claim", got ${JSON.stringify(circuit)}`);
+  if (!Object.hasOwn(ARTIFACTS, circuit ?? "")) {
+    throw new Error(`circuit must be ballot, claim or withdraw, got ${JSON.stringify(circuit)}`);
   }
 
   // Resolve @evalnet/zk from the workspace node_modules. Plain Node understands
@@ -121,6 +126,15 @@ async function main() {
       salt: BigInt(salt),
       idCommits: idCommits.map((v) => BigInt(v)),
       memberIndex: Number(memberIndex),
+    });
+  } else if (circuit === "withdraw") {
+    const { noteSecret, ballotNullifier, amount, recipient, leaves } = input ?? {};
+    witness = await zk.buildWithdrawWitness({
+      noteSecret: BigInt(noteSecret),
+      ballotNullifier: BigInt(ballotNullifier),
+      amount: BigInt(amount),
+      recipient: BigInt(recipient),
+      leaves: leaves.map((v) => BigInt(v)),
     });
   } else {
     const { caseId, sk, noteSecret, amount } = input ?? {};

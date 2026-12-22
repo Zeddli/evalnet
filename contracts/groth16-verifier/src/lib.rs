@@ -1,9 +1,9 @@
 #![no_std]
 //! Groth16Verifier contract (IF-2, docs/interfaces.md).
 //!
-//! Stores the ballot and claim verification keys atomically at deploy time
-//! (constructor) and verifies
-//! Groth16 proofs over BN254 using the Soroban host crypto (`env.crypto().bn254()`).
+//! Stores the ballot, claim, and withdraw verification keys atomically at
+//! deploy time (constructor) and verifies Groth16 proofs over BN254 using
+//! the Soroban host crypto (`env.crypto().bn254()`).
 //!
 //! Public inputs arrive as `BytesN<32>` big-endian field elements and are
 //! checked for canonicity (< r) first: non-canonical elements are rejected
@@ -55,6 +55,7 @@ enum DataKey {
     Admin,
     BallotVk,
     ClaimVk,
+    WithdrawVk,
 }
 
 #[contract]
@@ -65,13 +66,20 @@ impl Groth16Verifier {
     /// Constructor: runs atomically at deploy time, so the contract is never
     /// observable without its verification keys (no front-running window).
     /// `admin` is stored for a future vk-rotation mechanism (not implemented).
-    /// The claim and withdraw circuits share the claim vk until the withdraw
-    /// circuit exists.
-    pub fn __constructor(e: Env, admin: Address, ballot_vk: VerificationKey, claim_vk: VerificationKey) {
+    pub fn __constructor(
+        e: Env,
+        admin: Address,
+        ballot_vk: VerificationKey,
+        claim_vk: VerificationKey,
+        withdraw_vk: VerificationKey,
+    ) {
         admin.require_auth();
         e.storage().instance().set(&DataKey::Admin, &admin);
         e.storage().instance().set(&DataKey::BallotVk, &ballot_vk);
         e.storage().instance().set(&DataKey::ClaimVk, &claim_vk);
+        e.storage()
+            .instance()
+            .set(&DataKey::WithdrawVk, &withdraw_vk);
     }
 
     /// Verifies `proof` for `circuit` against the stored vk. Returns false
@@ -88,10 +96,14 @@ impl Groth16Verifier {
                 .storage()
                 .instance()
                 .get::<DataKey, VerificationKey>(&DataKey::BallotVk),
-            CIRCUIT_CLAIM | CIRCUIT_WITHDRAW => e
+            CIRCUIT_CLAIM => e
                 .storage()
                 .instance()
                 .get::<DataKey, VerificationKey>(&DataKey::ClaimVk),
+            CIRCUIT_WITHDRAW => e
+                .storage()
+                .instance()
+                .get::<DataKey, VerificationKey>(&DataKey::WithdrawVk),
             _ => return Err(Error::InvalidProof),
         }
         .ok_or(Error::InvalidProof)?;
@@ -113,7 +125,10 @@ impl Groth16Verifier {
         // vk_x = ic[0] + sum(ic[i+1] * input[i])
         let mut vk_x = vk.ic.get(0).ok_or(Error::InvalidProof)?;
         for i in 0..inputs.len() {
-            let term = bn.g1_mul(&vk.ic.get(i + 1).ok_or(Error::InvalidProof)?, &inputs.get_unchecked(i));
+            let term = bn.g1_mul(
+                &vk.ic.get(i + 1).ok_or(Error::InvalidProof)?,
+                &inputs.get_unchecked(i),
+            );
             vk_x = bn.g1_add(&vk_x, &term);
         }
 
@@ -139,7 +154,10 @@ impl Groth16Verifier {
             if !is_canonical(&bytes) {
                 return Err(Error::NonCanonicalField);
             }
-            state.push_back(U256::from_be_bytes(&e, &Bytes::from_array(&e, &bytes.to_array())));
+            state.push_back(U256::from_be_bytes(
+                &e,
+                &Bytes::from_array(&e, &bytes.to_array()),
+            ));
         }
         let out: U256 = match n {
             1 => sp_poseidon_hash::<2, Bn254Fr>(&e, &state),

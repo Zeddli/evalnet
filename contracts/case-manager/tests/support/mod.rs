@@ -1,9 +1,9 @@
 //! Shared real-proof test support for CaseManager and StellarEscrow.
 //!
 //! Included as a module by integration-test crates so both suites use the
-//! same `prove-cli.mjs` bridge, verification-key parsing, ballot witness
+//! nodes' own `prove-worker.mjs`, verification-key parsing, ballot witness
 //! construction and finalized-PASS driver. No contract production code
-//! depends on Node or the circuit build artifacts.
+//! depends on Node.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -20,12 +20,12 @@ use soroban_sdk::{
     vec, Address, Bytes, BytesN, Env, Vec,
 };
 
-fn build_dir() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../circuits/build")
+fn keys_dir() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../circuits/keys")
 }
 
-fn prove_cli_path() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/zk/scripts/prove-cli.mjs")
+fn worker_path() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../services/evaluator/scripts/prove-worker.mjs")
 }
 
 /// Reason to skip a real-proof test, or None when node and artifacts exist.
@@ -48,26 +48,9 @@ fn skip_reason_inner() -> Option<String> {
         Ok(out) if !out.status.success() => return Some("node --version failed".to_string()),
         Ok(_) => {}
     }
-    if Command::new("snarkjs").arg("--version").output().is_err() {
-        return Some("snarkjs not on PATH".to_string());
-    }
-    let build = build_dir();
-    let required = [
-        build.join("ballot.zkey"),
-        build.join("ballot_vkey.json"),
-        build.join("ballot/ballot_js/ballot.wasm"),
-        build.join("claim.zkey"),
-        build.join("claim_vkey.json"),
-        build.join("claim/claim_js/claim.wasm"),
-        prove_cli_path(),
-    ];
-    for p in &required {
-        if !p.exists() {
-            return Some(format!(
-                "missing artifact {} — run circuits/test.sh first",
-                p.display()
-            ));
-        }
+    let zk = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/zk/dist/index.js");
+    if !zk.exists() {
+        return Some("run `pnpm install && pnpm -C packages/zk build` first".to_string());
     }
     None
 }
@@ -141,15 +124,15 @@ pub fn be32_to_dec(bytes: &[u8; 32]) -> String {
         .collect::<String>()
 }
 
-/// Runs prove-cli and returns the Soroban-layout proof and IF-3 public inputs.
+/// Runs prove-worker and returns the Soroban-layout proof and IF-3 public inputs.
 pub fn prove(env: &Env, circuit: &str, input: Value) -> (Groth16Proof, SVec<[u8; 32]>) {
     let mut child = Command::new("node")
-        .arg(prove_cli_path())
+        .arg(worker_path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("spawn node for prove-cli");
+        .expect("spawn node for prove-worker");
     child
         .stdin
         .take()
@@ -159,14 +142,14 @@ pub fn prove(env: &Env, circuit: &str, input: Value) -> (Groth16Proof, SVec<[u8;
                 .to_string()
                 .as_bytes(),
         )
-        .expect("write prove-cli stdin");
-    let out = child.wait_with_output().expect("prove-cli run");
+        .expect("write prove-worker stdin");
+    let out = child.wait_with_output().expect("prove-worker run");
     assert!(
         out.status.success(),
-        "prove-cli failed for {circuit}: {}",
+        "prove-worker failed for {circuit}: {}",
         String::from_utf8_lossy(&out.stderr)
     );
-    let v: Value = serde_json::from_slice(&out.stdout).expect("prove-cli stdout JSON");
+    let v: Value = serde_json::from_slice(&out.stdout).expect("prove-worker stdout JSON");
     let proof = Groth16Proof {
         a: BytesN::from_array(env, &fixed_hex::<64>(v["proof"]["a"].as_str().unwrap())),
         b: BytesN::from_array(env, &fixed_hex::<128>(v["proof"]["b"].as_str().unwrap())),
@@ -224,12 +207,11 @@ fn parse_vk(env: &Env, path: &Path) -> VerificationKey {
     }
 }
 
-/// Verification keys matching the exact zkeys used by `prove-cli`.
-pub fn verification_keys(env: &Env) -> (VerificationKey, VerificationKey) {
-    (
-        parse_vk(env, &build_dir().join("ballot_vkey.json")),
-        parse_vk(env, &build_dir().join("claim_vkey.json")),
-    )
+/// The canonical verification keys (circuits/keys): the set the nodes prove
+/// with and the deployed verifier pins.
+pub fn verification_keys(env: &Env) -> (VerificationKey, VerificationKey, VerificationKey) {
+    let vk = |name: &str| parse_vk(env, &keys_dir().join(format!("{name}_vkey.json")));
+    (vk("ballot"), vk("claim"), vk("withdraw"))
 }
 
 /// Real ballot proof for member slot `idx`; Merkle leaves come from the

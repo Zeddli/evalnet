@@ -1,22 +1,18 @@
 //! E2E tests (T2-H2b): the full low-tier case lifecycle with REAL Groth16
 //! proofs — no mocks. Open → seeds → draw → bonds → real ballot proofs
-//! (prove-cli.mjs, plain node + snarkjs against the circuits/build
-//! artifacts) → commit ×4 → reveal ×4 → finalize → real claim proofs →
-//! sweep → conservation.
+//! (the nodes' own prove-worker.mjs with the canonical circuits/keys) →
+//! commit ×4 → reveal ×4 → finalize → real claim proofs → a real private
+//! withdrawal → sweep → conservation.
 //!
-//! The verifier deployed in the test env is registered with the
-//! verification keys from `circuits/build/*_vkey.json` (the SAME zkeys
-//! prove-cli uses). The committed `fixtures/zk` vks pin the TESTNET
-//! deployment and come from a different setup, so they are not used here.
-//!
-//! Skips (with a printed reason) when node or the circuit artifacts are
-//! missing; CI runs `circuits/test.sh` in the `e2e` job first.
+//! Skips (with a printed reason) when node or packages/zk/dist is missing;
+//! under CI that is a failure.
 
 mod support;
 
 use std::vec::Vec as SVec;
 
 use evalnet_case_manager::{CaseManager, CaseManagerClient};
+use evalnet_payout_pool::{PayoutPool, PayoutPoolClient};
 use evalnet_registry::{EvaluatorRegistry, EvaluatorRegistryClient};
 use evalnet_shared::{
     CaseView, Error, Groth16Proof, JobRef, PARTY_BUYER, PARTY_GATEWAY, PHASE_COMMITTING,
@@ -64,6 +60,7 @@ struct World {
     registry_id: Address,
     verifier_id: Address,
     case_manager_id: Address,
+    payout_pool_id: Address,
     gateway: Address,
     treasury: Address,
     /// All registered evaluators with their secret keys (registration order).
@@ -76,6 +73,10 @@ impl World {
     /// ON-CHAIN via the verifier's exported poseidon_hash, so the ballot
     /// circuit's membership check matches the registry leaves.
     fn setup() -> World {
+        Self::setup_with_depositor(true)
+    }
+
+    fn setup_with_depositor(set_depositor: bool) -> World {
         let env = Env::default();
         env.mock_all_auths();
         env.cost_estimate().budget().reset_unlimited();
@@ -84,14 +85,21 @@ impl World {
         let sac = env.register_stellar_asset_contract_v2(admin.clone());
         let token_id = sac.address();
 
-        // Verifier with the circuits/build vks — the SAME setup prove-cli
+        // Verifier with the canonical vks — the SAME setup prove-worker
         // proves with.
-        let (ballot_vk, claim_vk) = verification_keys(&env);
-        let verifier_id = env.register(Groth16Verifier, (admin.clone(), ballot_vk, claim_vk));
+        let (ballot_vk, claim_vk, withdraw_vk) = verification_keys(&env);
+        let verifier_id = env.register(
+            Groth16Verifier,
+            (admin.clone(), ballot_vk, claim_vk, withdraw_vk),
+        );
 
         let registry_id = env.register(
             EvaluatorRegistry,
             (admin.clone(), token_id.clone(), MIN_STAKE, EXIT_DELAY),
+        );
+        let payout_pool_id = env.register(
+            PayoutPool,
+            (admin.clone(), verifier_id.clone(), token_id.clone()),
         );
         let gateway = Address::generate(&env);
         let escrow = Address::generate(&env);
@@ -106,10 +114,14 @@ impl World {
                 gateway.clone(),
                 escrow.clone(),
                 treasury.clone(),
+                payout_pool_id.clone(),
                 BOND,
             ),
         );
         EvaluatorRegistryClient::new(&env, &registry_id).set_case_manager(&case_manager_id);
+        if set_depositor {
+            PayoutPoolClient::new(&env, &payout_pool_id).set_depositor(&case_manager_id);
+        }
 
         let registry = EvaluatorRegistryClient::new(&env, &registry_id);
         let families = ["alpha", "beta", "gamma", "delta"];
@@ -137,6 +149,7 @@ impl World {
             registry_id,
             verifier_id,
             case_manager_id,
+            payout_pool_id,
             gateway,
             treasury,
             evaluators,
@@ -147,8 +160,24 @@ impl World {
         CaseManagerClient::new(&self.env, &self.case_manager_id)
     }
 
+    fn pool(&self) -> PayoutPoolClient<'_> {
+        PayoutPoolClient::new(&self.env, &self.payout_pool_id)
+    }
+
     fn balance(&self, who: &Address) -> i128 {
         TokenClient::new(&self.env, &self.token_id).balance(who)
+    }
+
+    fn all_balances_sum(&self) -> i128 {
+        let mut total = self.balance(&self.registry_id)
+            + self.balance(&self.case_manager_id)
+            + self.balance(&self.payout_pool_id)
+            + self.balance(&self.gateway)
+            + self.balance(&self.treasury);
+        for (op, _) in &self.evaluators {
+            total += self.balance(op);
+        }
+        total
     }
 
     fn sk_of(&self, operator: &Address) -> u64 {
@@ -243,6 +272,7 @@ fn e2e_pass_full_lifecycle_with_real_proofs() {
     require_e2e_env!();
     let w = World::setup();
     let (case_id, case) = w.open_seeded_case();
+    let total_tokens = w.all_balances_sum();
     let root_hex = hex_of(&case.committee_root.to_array());
 
     // --- commit ×4 with real ballot proofs ------------------------------
@@ -379,6 +409,7 @@ fn e2e_pass_full_lifecycle_with_real_proofs() {
     let loser_sk = winner_sk(3);
 
     // Claim winners 0 and 1; winner 2 stays unclaimed (for the sweep).
+    let mut claimed_commits = SVec::new();
     for (idx, nullifier) in nullifiers.iter().enumerate().take(2) {
         let sk = winner_sk(idx);
         let (proof, pub_inputs) = w.prove_claim(case_id, sk, 42_000 + sk, per_winner_payout);
@@ -387,14 +418,16 @@ fn e2e_pass_full_lifecycle_with_real_proofs() {
             &pub_inputs[1], nullifier,
             "claim nullifier = Poseidon(sk, case_id) must equal the ballot nullifier"
         );
+        let commit = BytesN::from_array(&w.env, &pub_inputs[2]);
         w.cm().claim(
             &case_id,
             &BytesN::from_array(&w.env, nullifier),
-            &BytesN::from_array(&w.env, &pub_inputs[2]),
+            &commit,
             &proof,
         );
+        claimed_commits.push(commit);
     }
-    // Winner 0 double-claim (fresh note) → AlreadyClaimed (16).
+    // Winner 0 double-claim (fresh note) → AlreadyClaimed (16), inserts no second leaf.
     let (proof_a, pub_a) = w.prove_claim(case_id, winner_sk(0), 42_011, per_winner_payout);
     assert_eq!(
         w.cm().try_claim(
@@ -405,6 +438,7 @@ fn e2e_pass_full_lifecycle_with_real_proofs() {
         ),
         Err(Ok(Error::AlreadyClaimed))
     );
+    assert_eq!(w.pool().next_index(), 2);
 
     // Loser claim (valid proof, nullifier not a winner) → NotWinner (15).
     let (loser_proof, loser_pub) = w.prove_claim(case_id, loser_sk, 42_099, per_winner_payout);
@@ -417,12 +451,77 @@ fn e2e_pass_full_lifecycle_with_real_proofs() {
         ),
         Err(Ok(Error::NotWinner))
     );
+    assert_eq!(w.pool().next_index(), 2);
 
-    // Funds never left the contract: claims only record notes.
+    // Claimed funds moved to the pool; CaseManager keeps only the unclaimed winner's payout.
+    assert_eq!(w.balance(&w.payout_pool_id), 2 * per_winner_payout);
+    assert_eq!(w.pool().total_notes(), 2 * per_winner_payout);
+    assert_eq!(
+        w.pool().get_leaves(&0, &10),
+        vec![
+            &w.env,
+            claimed_commits[0].clone(),
+            claimed_commits[1].clone()
+        ]
+    );
     assert_eq!(
         w.balance(&w.case_manager_id),
-        FEE + 4 * BOND - treasury_share
+        FEE + 4 * BOND - treasury_share - 2 * per_winner_payout
     );
+    assert_eq!(w.balance(&w.treasury), treasury_share);
+
+    // --- private withdrawal of winner 0's note to a fresh address ---------
+    let recipient = Address::generate(&w.env);
+    let leaves: SVec<String> = claimed_commits
+        .iter()
+        .map(|c| be32_to_dec(&c.to_array()))
+        .collect();
+    let (wd_proof, wd_inputs) = prove(
+        &w.env,
+        "withdraw",
+        json!({
+            "noteSecret": (42_000 + winner_sk(0)).to_string(),
+            "ballotNullifier": be32_to_dec(&nullifiers[0]),
+            "amount": per_winner_payout.to_string(),
+            "recipient": be32_to_dec(&w.pool().recipient_hash(&recipient).to_array()),
+            "leaves": leaves,
+        }),
+    );
+    let root = w.pool().get_root();
+    assert_eq!(BytesN::from_array(&w.env, &wd_inputs[0]), root);
+    let note_nullifier = BytesN::from_array(&w.env, &wd_inputs[1]);
+    // A relayer that swaps in its own address or another amount gets nothing.
+    let thief = Address::generate(&w.env);
+    for (to, amount) in [
+        (&thief, per_winner_payout),
+        (&recipient, per_winner_payout + 1),
+    ] {
+        assert!(w
+            .pool()
+            .try_withdraw(&root, &note_nullifier, to, &amount, &wd_proof)
+            .is_err());
+    }
+    assert_eq!(w.balance(&thief), 0);
+    w.pool().withdraw(
+        &root,
+        &note_nullifier,
+        &recipient,
+        &per_winner_payout,
+        &wd_proof,
+    );
+    assert_eq!(w.balance(&recipient), per_winner_payout);
+    assert!(w
+        .pool()
+        .try_withdraw(
+            &root,
+            &note_nullifier,
+            &recipient,
+            &per_winner_payout,
+            &wd_proof
+        )
+        .is_err());
+    assert_eq!(w.balance(&recipient), per_winner_payout);
+    assert_eq!(w.balance(&w.payout_pool_id), per_winner_payout);
 
     // --- sweep unclaimed (winner 2) after the claim deadline -------------
     let case = w.cm().get_case(&case_id);
@@ -437,15 +536,23 @@ fn e2e_pass_full_lifecycle_with_real_proofs() {
     w.cm().sweep_unclaimed(&case_id);
     assert_eq!(w.balance(&w.treasury), treasury_share + per_winner_payout);
 
-    // --- conservation: contract balance == sum of recorded notes ---------
-    let notes = w.cm().get_payout_notes(&case_id);
-    assert_eq!(notes.len(), 2, "two claimed payout notes recorded");
-    let note_sum: i128 = (0..notes.len()).map(|k| notes.get(k).unwrap().amount).sum();
-    assert_eq!(note_sum, 2 * per_winner_payout);
+    // --- conservation: pool holds claimed notes, CaseManager keeps nothing ---
+    assert_eq!(w.balance(&w.case_manager_id), 0);
+    assert_eq!(w.pool().next_index(), 2);
+    assert_eq!(w.pool().total_notes(), per_winner_payout);
+    assert_eq!(w.balance(&w.payout_pool_id), per_winner_payout);
     assert_eq!(
-        w.balance(&w.case_manager_id),
-        note_sum,
-        "conservation: contract holds exactly the recorded unwithdrawn notes"
+        w.pool().get_leaves(&0, &10),
+        vec![
+            &w.env,
+            claimed_commits[0].clone(),
+            claimed_commits[1].clone()
+        ]
+    );
+    assert_eq!(
+        w.all_balances_sum() + w.balance(&recipient),
+        total_tokens,
+        "conservation: sum of all balances before equals after"
     );
 
     // Winners view: the three approve voters' nullifiers.
@@ -462,6 +569,7 @@ fn e2e_inconclusive_all_revealed_win_and_claim() {
     require_e2e_env!();
     let w = World::setup();
     let (case_id, case) = w.open_seeded_case();
+    let total_tokens = w.all_balances_sum();
 
     // commit ×4 (only reveals count for the tally, but a reveal must
     // match the committed (vote, salt) — commit the intended votes)
@@ -526,24 +634,41 @@ fn e2e_inconclusive_all_revealed_win_and_claim() {
 
     // Both revealed members claim with real claim proofs — the reject
     // voter (vote 0) wins on INCONCLUSIVE too.
+    let mut claimed_commits = SVec::new();
     for (idx, vote) in reveal_votes.iter().enumerate() {
         let sk = w.sk_of(&case.members.get(idx as u32).unwrap());
         let (proof, pub_inputs) =
             w.prove_claim(case_id, sk, 43_000 + *vote as u64, per_winner_payout);
+        let commit = BytesN::from_array(&w.env, &pub_inputs[2]);
         w.cm().claim(
             &case_id,
             &BytesN::from_array(&w.env, &nullifiers[idx]),
-            &BytesN::from_array(&w.env, &pub_inputs[2]),
+            &commit,
             &proof,
         );
+        claimed_commits.push(commit);
     }
 
-    let notes = w.cm().get_payout_notes(&case_id);
-    assert_eq!(notes.len(), 2);
-    let note_sum: i128 = (0..notes.len()).map(|k| notes.get(k).unwrap().amount).sum();
+    assert_eq!(w.pool().next_index(), 2);
+    assert_eq!(w.pool().total_notes(), 2 * per_winner_payout);
+    assert_eq!(w.balance(&w.payout_pool_id), 2 * per_winner_payout);
+    assert_eq!(
+        w.pool().get_leaves(&0, &10),
+        vec![
+            &w.env,
+            claimed_commits[0].clone(),
+            claimed_commits[1].clone()
+        ]
+    );
     assert_eq!(
         w.balance(&w.case_manager_id),
-        note_sum,
+        0,
+        "CaseManager keeps nothing of the claimed part"
+    );
+    assert_eq!(w.balance(&w.treasury), treasury_share);
+    assert_eq!(
+        w.all_balances_sum(),
+        total_tokens,
         "conservation after INCONCLUSIVE claims"
     );
 }
@@ -555,6 +680,7 @@ fn e2e_reduced_committee_conserves_without_vacant_bond() {
     require_e2e_env!();
     let w = World::setup();
     let (case_id, case) = w.open_drawn_case();
+    let total_tokens = w.all_balances_sum();
     for idx in 1..case.members.len() {
         w.cm().post_bond(&case_id, &case.members.get(idx).unwrap());
     }
@@ -597,17 +723,93 @@ fn e2e_reduced_committee_conserves_without_vacant_bond() {
     assert_eq!(w.balance(&w.treasury), BOND, "one actual forfeited bond");
     assert_eq!(w.balance(&w.case_manager_id), 2 * per_winner_payout);
 
+    let mut claimed_commits = SVec::new();
     for (idx, nullifier) in nullifiers.iter().enumerate().take(2) {
         let sk = w.sk_of(&case.members.get(idx as u32).unwrap());
         let (proof, inputs) = w.prove_claim(case_id, sk, 45_000 + sk, per_winner_payout);
+        let commit = BytesN::from_array(&w.env, &inputs[2]);
         w.cm().claim(
             &case_id,
             &BytesN::from_array(&w.env, nullifier),
-            &BytesN::from_array(&w.env, &inputs[2]),
+            &commit,
             &proof,
         );
+        claimed_commits.push(commit);
     }
-    let notes = w.cm().get_payout_notes(&case_id);
-    let note_sum: i128 = (0..notes.len()).map(|k| notes.get(k).unwrap().amount).sum();
-    assert_eq!(w.balance(&w.case_manager_id), note_sum);
+    assert_eq!(w.pool().next_index(), 2);
+    assert_eq!(w.pool().total_notes(), 2 * per_winner_payout);
+    assert_eq!(w.balance(&w.payout_pool_id), 2 * per_winner_payout);
+    assert_eq!(
+        w.pool().get_leaves(&0, &10),
+        vec![
+            &w.env,
+            claimed_commits[0].clone(),
+            claimed_commits[1].clone()
+        ]
+    );
+    assert_eq!(w.balance(&w.case_manager_id), 0);
+    assert_eq!(w.balance(&w.treasury), BOND);
+    assert_eq!(w.all_balances_sum(), total_tokens);
+}
+
+/// A claim whose pool insert fails (pool depositor not set) leaves the claim
+/// unclaimed and moves no money; once depositor is set, the same claim works.
+#[test]
+fn e2e_claim_fails_without_pool_depositor_and_moves_no_money() {
+    require_e2e_env!();
+    let w = World::setup_with_depositor(false);
+    let (case_id, case) = w.open_seeded_case();
+    let total_tokens = w.all_balances_sum();
+
+    let mut nullifiers = SVec::<[u8; 32]>::new();
+    let mut salts = [0u64; 4];
+    for idx in 0..4usize {
+        let salt = 2_000 + idx as u64;
+        salts[idx] = salt;
+        let (proof, pub_inputs) = w.prove_ballot(case_id, &case, idx, VOTES[idx], salt);
+        w.cm().commit_ballot(
+            &case_id,
+            &BytesN::from_array(&w.env, &pub_inputs[2]),
+            &BytesN::from_array(&w.env, &pub_inputs[3]),
+            &proof,
+        );
+        nullifiers.push(pub_inputs[2]);
+    }
+    for idx in 0..4usize {
+        w.cm().reveal_ballot(
+            &case_id,
+            &BytesN::from_array(&w.env, &nullifiers[idx]),
+            &VOTES[idx],
+            &BytesN::from_array(&w.env, &dec_to_be32(&salts[idx].to_string())),
+        );
+    }
+    assert_eq!(w.cm().finalize(&case_id), 1);
+
+    let per_winner_payout = BOND + FEE / 3;
+    let cm_before = w.balance(&w.case_manager_id);
+    assert_eq!(cm_before, 3 * per_winner_payout);
+
+    let sk0 = w.sk_of(&case.members.get(0).unwrap());
+    let (proof, pub_inputs) = w.prove_claim(case_id, sk0, 46_000 + sk0, per_winner_payout);
+    let commit = BytesN::from_array(&w.env, &pub_inputs[2]);
+    let nullifier0 = BytesN::from_array(&w.env, &nullifiers[0]);
+
+    assert!(w
+        .cm()
+        .try_claim(&case_id, &nullifier0, &commit, &proof)
+        .is_err());
+    assert_eq!(w.balance(&w.payout_pool_id), 0);
+    assert_eq!(w.balance(&w.case_manager_id), cm_before);
+    assert_eq!(w.pool().next_index(), 0);
+    assert_eq!(w.pool().total_notes(), 0);
+    assert_eq!(w.all_balances_sum(), total_tokens);
+
+    // Setting the depositor allows the previously failed claim to succeed.
+    w.pool().set_depositor(&w.case_manager_id);
+    w.cm().claim(&case_id, &nullifier0, &commit, &proof);
+    assert_eq!(w.pool().next_index(), 1);
+    assert_eq!(w.pool().total_notes(), per_winner_payout);
+    assert_eq!(w.balance(&w.payout_pool_id), per_winner_payout);
+    assert_eq!(w.balance(&w.case_manager_id), cm_before - per_winner_payout);
+    assert_eq!(w.all_balances_sum(), total_tokens);
 }

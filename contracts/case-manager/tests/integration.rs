@@ -16,14 +16,16 @@
 
 use std::vec::Vec as SVec;
 
-use evalnet_case_manager::{CaseManager, CaseManagerClient, CaseOpened};
+use evalnet_case_manager::{CaseData, CaseManager, CaseManagerClient, CaseOpened};
+use evalnet_payout_pool::{PayoutPool, PayoutPoolClient};
 use evalnet_registry::{EvaluatorRegistry, EvaluatorRegistryClient, STATUS_ACTIVE, STATUS_EXITED};
 use evalnet_shared::{
-    CaseView, Error, JobRef, PARTY_BUYER, PARTY_GATEWAY, PHASE_BONDING, PHASE_CANCELLED,
-    PHASE_COMMITTING, PHASE_SEEDING, TIER_LOW,
+    CaseView, Error, Groth16Proof, JobRef, PARTY_BUYER, PARTY_GATEWAY, PHASE_BONDING,
+    PHASE_CANCELLED, PHASE_COMMITTING, PHASE_FINALIZED, PHASE_SEEDING, TIER_LOW,
 };
 use groth16_verifier::{Groth16Verifier, Groth16VerifierClient, VerificationKey};
 use soroban_sdk::{
+    contract, contractimpl,
     crypto::bn254::{Bn254G1Affine, Bn254G2Affine},
     testutils::{storage::Persistent as _, Address as _, Events as _, Ledger as _},
     token::{Client as TokenClient, StellarAssetClient},
@@ -145,7 +147,11 @@ impl World {
         );
         let verifier_id = env.register(
             Groth16Verifier,
-            (admin.clone(), zero_vk(&env), zero_vk(&env)),
+            (admin.clone(), zero_vk(&env), zero_vk(&env), zero_vk(&env)),
+        );
+        let payout_pool_id = env.register(
+            PayoutPool,
+            (admin.clone(), verifier_id.clone(), token_id.clone()),
         );
         let gateway = Address::generate(&env);
         let escrow = Address::generate(&env);
@@ -160,10 +166,12 @@ impl World {
                 gateway.clone(),
                 escrow.clone(),
                 treasury.clone(),
+                payout_pool_id.clone(),
                 BOND,
             ),
         );
         EvaluatorRegistryClient::new(&env, &registry_id).set_case_manager(&case_manager_id);
+        PayoutPoolClient::new(&env, &payout_pool_id).set_depositor(&case_manager_id);
 
         let mut evaluators = SVec::new();
         let registry = EvaluatorRegistryClient::new(&env, &registry_id);
@@ -1037,7 +1045,7 @@ fn case_ids_start_at_the_deployment_ledger() {
     env.mock_all_auths();
     env.ledger().set_sequence_number(6_383_000);
     let a = Address::generate(&env);
-    let id = env.register(CaseManager, (&a, &a, &a, &a, &a, &a, &a, BOND));
+    let id = env.register(CaseManager, (&a, &a, &a, &a, &a, &a, &a, &a, BOND));
     assert_eq!(
         CaseManagerClient::new(&env, &id).get_next_case_id(),
         6_383_000
@@ -1236,5 +1244,339 @@ fn committing_committee_is_bonded_only() {
     assert_eq!(
         balance(&w.env, &w.token_id, &w.case_manager_id),
         FEE + 3 * BOND
+    );
+}
+
+// ---------------------------------------------------------------------------
+// PayoutPool claim integration (runs unconditionally with a mock verifier)
+// ---------------------------------------------------------------------------
+
+#[contract]
+pub struct AcceptAllVerifier;
+
+#[contractimpl]
+impl AcceptAllVerifier {
+    pub fn verify(
+        _e: Env,
+        _circuit: u32,
+        _proof: Groth16Proof,
+        _public_inputs: Vec<BytesN<32>>,
+    ) -> Result<bool, Error> {
+        Ok(true)
+    }
+}
+
+struct PoolWorld {
+    env: Env,
+    token_id: Address,
+    registry_id: Address,
+    case_manager_id: Address,
+    payout_pool_id: Address,
+    gateway: Address,
+    treasury: Address,
+    evaluators: SVec<Address>,
+}
+
+impl PoolWorld {
+    fn setup(set_depositor: bool) -> Self {
+        let env = Env::default();
+        env.mock_all_auths();
+        env.cost_estimate().budget().reset_unlimited();
+
+        let admin = Address::generate(&env);
+        let sac = env.register_stellar_asset_contract_v2(admin.clone());
+        let token_id = sac.address();
+
+        let verifier_id = env.register(AcceptAllVerifier, ());
+        let registry_id = env.register(
+            EvaluatorRegistry,
+            (admin.clone(), token_id.clone(), MIN_STAKE, EXIT_DELAY),
+        );
+        let payout_pool_id = env.register(
+            PayoutPool,
+            (admin.clone(), verifier_id.clone(), token_id.clone()),
+        );
+        let gateway = Address::generate(&env);
+        let escrow = Address::generate(&env);
+        let treasury = Address::generate(&env);
+        let case_manager_id = env.register(
+            CaseManager,
+            (
+                admin.clone(),
+                registry_id.clone(),
+                verifier_id,
+                token_id.clone(),
+                gateway.clone(),
+                escrow,
+                treasury.clone(),
+                payout_pool_id.clone(),
+                BOND,
+            ),
+        );
+        EvaluatorRegistryClient::new(&env, &registry_id).set_case_manager(&case_manager_id);
+        if set_depositor {
+            PayoutPoolClient::new(&env, &payout_pool_id).set_depositor(&case_manager_id);
+        }
+
+        let registry = EvaluatorRegistryClient::new(&env, &registry_id);
+        let mut evaluators = SVec::new();
+        for (i, family) in ["alpha", "beta", "gamma", "delta"].iter().enumerate() {
+            let operator = Address::generate(&env);
+            mint(&env, &token_id, &operator, MIN_STAKE + BOND);
+            registry.register(
+                &operator,
+                &MIN_STAKE,
+                &test_id_commit(&env, i),
+                &Symbol::new(&env, family),
+                &BytesN::from_array(&env, &[(i as u8) + 1; 32]),
+                &String::from_str(&env, "https://node.example"),
+            );
+            evaluators.push(operator);
+        }
+
+        Self {
+            env,
+            token_id,
+            registry_id,
+            case_manager_id,
+            payout_pool_id,
+            gateway,
+            treasury,
+            evaluators,
+        }
+    }
+
+    fn cm(&self) -> CaseManagerClient<'_> {
+        CaseManagerClient::new(&self.env, &self.case_manager_id)
+    }
+
+    fn pool(&self) -> PayoutPoolClient<'_> {
+        PayoutPoolClient::new(&self.env, &self.payout_pool_id)
+    }
+
+    fn all_balances_sum(&self) -> i128 {
+        let mut total = balance(&self.env, &self.token_id, &self.registry_id)
+            + balance(&self.env, &self.token_id, &self.case_manager_id)
+            + balance(&self.env, &self.token_id, &self.payout_pool_id)
+            + balance(&self.env, &self.token_id, &self.gateway)
+            + balance(&self.env, &self.token_id, &self.treasury);
+        for op in &self.evaluators {
+            total += balance(&self.env, &self.token_id, op);
+        }
+        total
+    }
+
+    /// Drives a low-tier case to PASS 3-1 and returns (case_id, winner_nullifiers).
+    fn run_to_finalized_pass(&self) -> (u64, SVec<BytesN<32>>) {
+        mint(&self.env, &self.token_id, &self.gateway, FEE);
+        let case_id = self.cm().open_case(
+            &self.gateway,
+            &JobRef {
+                chain: 4,
+                contract: String::from_str(&self.env, "https://gw.example"),
+                job_id: String::from_str(&self.env, "job-pool"),
+            },
+            &BytesN::from_array(&self.env, &[0x11; 32]),
+            &BytesN::from_array(&self.env, &[0x22; 32]),
+            &TIER_LOW,
+            &FEE,
+            &sha256(&self.env, &BUYER_SALT),
+            &sha256(&self.env, &GATEWAY_SALT),
+        );
+        self.cm().reveal_seed(
+            &case_id,
+            &PARTY_BUYER,
+            &BytesN::from_array(&self.env, &BUYER_SALT),
+        );
+        self.cm().reveal_seed(
+            &case_id,
+            &PARTY_GATEWAY,
+            &BytesN::from_array(&self.env, &GATEWAY_SALT),
+        );
+        let case = self.cm().get_case(&case_id);
+        for m in case.members.iter() {
+            self.cm().post_bond(&case_id, &m);
+        }
+
+        let dummy_proof = Groth16Proof {
+            a: BytesN::from_array(&self.env, &[0x11; 64]),
+            b: BytesN::from_array(&self.env, &[0x22; 128]),
+            c: BytesN::from_array(&self.env, &[0x33; 64]),
+        };
+        let votes = [1u32, 1, 1, 0];
+        let mut nullifiers = SVec::new();
+        for (idx, vote) in votes.iter().enumerate() {
+            let mut n_bytes = [0u8; 32];
+            n_bytes[31] = (idx + 10) as u8;
+            let nullifier = BytesN::from_array(&self.env, &n_bytes);
+            let mut s_bytes = [0u8; 32];
+            s_bytes[31] = (idx + 50) as u8;
+            let salt = BytesN::from_array(&self.env, &s_bytes);
+            let vote_commit = poseidon_vote_commit(&self.env, *vote, &s_bytes, &n_bytes);
+            self.cm()
+                .commit_ballot(&case_id, &nullifier, &vote_commit, &dummy_proof);
+            nullifiers.push((nullifier, salt, *vote));
+        }
+        for (nullifier, salt, vote) in &nullifiers {
+            self.cm().reveal_ballot(&case_id, nullifier, vote, salt);
+        }
+        assert_eq!(self.cm().finalize(&case_id), 1);
+        assert_eq!(self.cm().get_case(&case_id).phase, PHASE_FINALIZED);
+        let winners = self.cm().get_winners(&case_id);
+        let mut out = SVec::new();
+        for w in winners.iter() {
+            out.push(w);
+        }
+        (case_id, out)
+    }
+}
+
+fn poseidon_vote_commit(env: &Env, vote: u32, salt: &[u8; 32], nullifier: &[u8; 32]) -> BytesN<32> {
+    use soroban_poseidon::poseidon_hash;
+    use soroban_sdk::{crypto::bn254::Bn254Fr, U256};
+
+    let mut vote_bytes = [0u8; 32];
+    vote_bytes[31] = vote as u8;
+    let inputs = vec![
+        env,
+        U256::from_be_bytes(env, &Bytes::from_array(env, &vote_bytes)),
+        U256::from_be_bytes(env, &Bytes::from_array(env, salt)),
+        U256::from_be_bytes(env, &Bytes::from_array(env, nullifier)),
+    ];
+    let out = poseidon_hash::<4, Bn254Fr>(env, &inputs);
+    BytesN::try_from(out.to_be_bytes()).unwrap()
+}
+
+fn dummy_proof(env: &Env) -> Groth16Proof {
+    Groth16Proof {
+        a: BytesN::from_array(env, &[0x11; 64]),
+        b: BytesN::from_array(env, &[0x22; 128]),
+        c: BytesN::from_array(env, &[0x33; 64]),
+    }
+}
+
+#[test]
+fn claim_transfers_to_pool_inserts_leaves_and_conserves_tokens() {
+    let w = PoolWorld::setup(true);
+    let total_before = w.all_balances_sum();
+    let (case_id, winners) = w.run_to_finalized_pass();
+    let total_with_fee = total_before + FEE;
+    assert_eq!(w.all_balances_sum(), total_with_fee);
+
+    let per_winner_payout = BOND + FEE / 3;
+    let treasury_share = BOND + (FEE - 3 * (FEE / 3));
+    assert_eq!(balance(&w.env, &w.token_id, &w.treasury), treasury_share);
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.case_manager_id),
+        3 * per_winner_payout
+    );
+
+    let commit0 = test_id_commit(&w.env, 100);
+    let commit1 = test_id_commit(&w.env, 101);
+    let proof = dummy_proof(&w.env);
+
+    w.cm().claim(&case_id, &winners[0], &commit0, &proof);
+    w.cm().claim(&case_id, &winners[1], &commit1, &proof);
+
+    // Double claim fails and inserts no second leaf.
+    assert_eq!(
+        w.cm()
+            .try_claim(&case_id, &winners[0], &test_id_commit(&w.env, 199), &proof),
+        Err(Ok(Error::AlreadyClaimed))
+    );
+    assert_eq!(w.pool().next_index(), 2);
+    assert_eq!(w.pool().total_notes(), 2 * per_winner_payout);
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.payout_pool_id),
+        2 * per_winner_payout
+    );
+    assert_eq!(
+        w.pool().get_leaves(&0, &10),
+        vec![&w.env, commit0.clone(), commit1.clone()]
+    );
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.case_manager_id),
+        per_winner_payout
+    );
+
+    // Sweep pays the remaining unclaimed winner to treasury.
+    let case = w.cm().get_case(&case_id);
+    w.env.ledger().set_sequence_number(case.deadlines.claim + 1);
+    w.cm().sweep_unclaimed(&case_id);
+
+    assert_eq!(balance(&w.env, &w.token_id, &w.case_manager_id), 0);
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.treasury),
+        treasury_share + per_winner_payout
+    );
+    assert_eq!(w.all_balances_sum(), total_with_fee);
+}
+
+#[test]
+fn claim_with_pool_depositor_not_set_fails_unclaimed_and_moves_no_money() {
+    let w = PoolWorld::setup(false);
+    let (case_id, winners) = w.run_to_finalized_pass();
+    let per_winner_payout = BOND + FEE / 3;
+    let cm_before = balance(&w.env, &w.token_id, &w.case_manager_id);
+    assert_eq!(cm_before, 3 * per_winner_payout);
+    assert_eq!(balance(&w.env, &w.token_id, &w.payout_pool_id), 0);
+
+    let commit0 = test_id_commit(&w.env, 100);
+    let proof = dummy_proof(&w.env);
+
+    // Pool insert fails (DepositorNotSet) → whole claim fails, no money moves.
+    assert!(w
+        .cm()
+        .try_claim(&case_id, &winners[0], &commit0, &proof)
+        .is_err());
+    assert_eq!(balance(&w.env, &w.token_id, &w.payout_pool_id), 0);
+    assert_eq!(balance(&w.env, &w.token_id, &w.case_manager_id), cm_before);
+    assert_eq!(w.pool().next_index(), 0);
+    assert_eq!(w.pool().total_notes(), 0);
+    assert_eq!(w.pool().get_leaves(&0, &10).len(), 0);
+
+    // Once depositor is set, the same winner's claim succeeds (it remained unclaimed).
+    w.pool().set_depositor(&w.case_manager_id);
+    w.cm().claim(&case_id, &winners[0], &commit0, &proof);
+    assert_eq!(w.pool().next_index(), 1);
+    assert_eq!(w.pool().total_notes(), per_winner_payout);
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.payout_pool_id),
+        per_winner_payout
+    );
+    assert_eq!(
+        balance(&w.env, &w.token_id, &w.case_manager_id),
+        cm_before - per_winner_payout
+    );
+}
+
+#[test]
+fn claim_with_zero_payout_skips_pool_and_marks_claimed() {
+    let w = PoolWorld::setup(true);
+    let (case_id, winners) = w.run_to_finalized_pass();
+    let cm_before = balance(&w.env, &w.token_id, &w.case_manager_id);
+
+    // Force per_winner_payout = 0 to cover the 0-payout guard in claim.
+    w.env.as_contract(&w.case_manager_id, || {
+        let key = (Symbol::new(&w.env, "Case"), case_id);
+        let mut case: CaseData = w.env.storage().persistent().get(&key).unwrap();
+        case.per_winner_payout = 0;
+        w.env.storage().persistent().set(&key, &case);
+    });
+
+    let commit0 = test_id_commit(&w.env, 100);
+    let proof = dummy_proof(&w.env);
+    w.cm().claim(&case_id, &winners[0], &commit0, &proof);
+
+    // Neither token transfer nor pool.insert happened.
+    assert_eq!(balance(&w.env, &w.token_id, &w.payout_pool_id), 0);
+    assert_eq!(balance(&w.env, &w.token_id, &w.case_manager_id), cm_before);
+    assert_eq!(w.pool().next_index(), 0);
+    assert_eq!(w.pool().total_notes(), 0);
+
+    // Claimed was still marked, so a second claim is rejected.
+    assert_eq!(
+        w.cm().try_claim(&case_id, &winners[0], &commit0, &proof),
+        Err(Ok(Error::AlreadyClaimed))
     );
 }

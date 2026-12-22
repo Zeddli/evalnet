@@ -44,6 +44,7 @@ jobs:
               - 'contracts/**'
               - 'circuits/**'
               - 'packages/zk/**'
+              - 'services/evaluator/scripts/prove-worker.mjs'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'pnpm-lock.yaml'
@@ -121,15 +122,9 @@ jobs:
         with:
           node-version: 22.12
           cache: pnpm
-      - name: Install circom 2.2.3 and snarkjs 0.8.1
-        run: |
-          curl -fsSL https://github.com/iden3/circom/releases/download/v2.2.3/circom-linux-amd64 -o /tmp/circom
-          sudo install -m 0755 /tmp/circom /usr/local/bin/circom
-          npm install --global snarkjs@0.8.1
-          circom --version
       - run: pnpm install --frozen-lockfile
-      - name: Build circuits and proving artifacts
-        run: circuits/test.sh
+      - name: Build the prover (canonical keys are committed)
+        run: pnpm -C packages/zk build
       - name: Run real-proof contract e2e tests
         run: |
           cargo test -p evalnet-case-manager --test e2e -- --nocapture

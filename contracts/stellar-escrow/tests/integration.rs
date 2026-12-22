@@ -15,6 +15,7 @@ mod support;
 use std::vec::Vec as SVec;
 
 use evalnet_case_manager::{CaseManager, CaseManagerClient, CaseOpened};
+use evalnet_payout_pool::{PayoutPool, PayoutPoolClient};
 use evalnet_registry::{EvaluatorRegistry, EvaluatorRegistryClient};
 use evalnet_shared::{JobRef, PHASE_FINALIZED, PHASE_SEEDING, TIER_HIGH, TIER_LOW, TIER_MEDIUM};
 use evalnet_stellar_escrow::{
@@ -131,12 +132,19 @@ impl World {
             EvaluatorRegistry,
             (admin.clone(), token_id.clone(), MIN_STAKE, EXIT_DELAY),
         );
-        let (ballot_vk, claim_vk) = if real_proofs {
+        let (ballot_vk, claim_vk, withdraw_vk) = if real_proofs {
             support::verification_keys(&env)
         } else {
-            (zero_vk(&env), zero_vk(&env))
+            (zero_vk(&env), zero_vk(&env), zero_vk(&env))
         };
-        let verifier_id = env.register(Groth16Verifier, (admin.clone(), ballot_vk, claim_vk));
+        let verifier_id = env.register(
+            Groth16Verifier,
+            (admin.clone(), ballot_vk, claim_vk, withdraw_vk),
+        );
+        let payout_pool_id = env.register(
+            PayoutPool,
+            (admin.clone(), verifier_id.clone(), token_id.clone()),
+        );
 
         // The escrow address must be known before the CaseManager is
         // constructed (it whitelists the escrow as an open_case caller).
@@ -151,10 +159,12 @@ impl World {
                 Address::generate(&env), // gateway (unused on this path)
                 escrow_id.clone(),
                 treasury.clone(),
+                payout_pool_id.clone(),
                 BOND,
             ),
         );
         EvaluatorRegistryClient::new(&env, &registry_id).set_case_manager(&case_manager_id);
+        PayoutPoolClient::new(&env, &payout_pool_id).set_depositor(&case_manager_id);
 
         let mut evaluators = SVec::new();
         let registry = EvaluatorRegistryClient::new(&env, &registry_id);
@@ -416,7 +426,7 @@ fn cancelled_case_refunds_client_and_double_settle_rejected() {
 }
 
 /// A real finalized PASS 3-1 case settles the escrow budget to the provider.
-/// Uses the same build-dir verification keys and prove-cli driver as the
+/// Uses the same canonical keys and prove-worker driver as the
 /// CaseManager e2e; no outcome or proof is mocked.
 #[test]
 fn pass_settlement_pays_provider() {
