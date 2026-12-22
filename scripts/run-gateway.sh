@@ -24,7 +24,7 @@ if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
 fi
 
 for name in STELLAR_RPC_URL STELLAR_NETWORK_PASSPHRASE X402_FACILITATOR_URL \
-  OZ_RELAYER_API_KEY PINATA_JWT IPFS_GATEWAY_URL; do
+  OZ_RELAYER_API_KEY PINATA_JWT IPFS_GATEWAY_URL RELAYER_ED25519_SK RELAYER_SECP256K1_SK; do
   value="$({ grep -E "^$name=" .env || true; } | head -n1 | cut -d= -f2- | tr -d '\r' | sed -E "s/^[\"'](.*)[\"']\$/\1/")"
   export "$name=$value"
 done

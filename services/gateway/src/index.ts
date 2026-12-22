@@ -1,9 +1,13 @@
+import { setTimeout as sleep } from 'node:timers/promises';
+import { hexToBytes } from '@evalnet/evaluator';
 import { rpc } from '@stellar/stellar-sdk';
 import { loadConfig, loadEnvFile } from './config.js';
 import { buildGatewayApp, resumePendingOpens } from './app.js';
 import { JsonStore } from './store.js';
 import { RevealScheduler } from './revealer.js';
 import { StellarSubmitter } from './stellar.js';
+import { pollVerdicts } from './verdicts.js';
+import { deliverWebhooks } from './webhook.js';
 import { EnvelopeWatcher, StellarRegistryReader } from './watcher.js';
 
 /** Server entry: validate env, wire the pieces, listen, start the reveal loop. */
@@ -20,23 +24,34 @@ const submitter = new StellarSubmitter({
 });
 const scheduler = new RevealScheduler(submitter, store);
 
+const rpcServer = new rpc.Server(config.STELLAR_RPC_URL, {
+  allowHttp: config.STELLAR_RPC_URL.startsWith('http://'),
+  timeout: 30_000,
+});
+const log = (msg: string): void => console.log(msg);
+
 // Envelope watcher: only when the registry is configured. Wraps the content
 // key to each selected committee member and re-pins the full IF-4 envelope.
 let envelopeWatcher: EnvelopeWatcher | undefined;
 if (config.REGISTRY_ID) {
-  const rpcServer = new rpc.Server(config.STELLAR_RPC_URL, {
-    allowHttp: config.STELLAR_RPC_URL.startsWith('http://'),
-    timeout: 30_000,
-  });
   const registry = new StellarRegistryReader(
     rpcServer,
     config.STELLAR_NETWORK_PASSPHRASE,
     config.REGISTRY_ID,
   );
   envelopeWatcher = new EnvelopeWatcher(
-    { events: rpcServer, registry, store, caseManagerId: config.CASE_MANAGER_ID, pinataJwt: config.PINATA_JWT, log: (msg) => console.log(msg) },
+    { events: rpcServer, registry, store, caseManagerId: config.CASE_MANAGER_ID, pinataJwt: config.PINATA_JWT, log },
     { pollMs: 5000 },
   );
+}
+
+const stop = new AbortController();
+/** Runs `step` every 5 s, one at a time, until shutdown. */
+async function every5s(step: () => Promise<void>): Promise<void> {
+  while (!stop.signal.aborted) {
+    await step().catch((e: unknown) => log(`background step failed: ${(e as Error).message}`));
+    await sleep(5000, undefined, { signal: stop.signal }).catch(() => {});
+  }
 }
 
 const app = buildGatewayApp({ config, store, submitter, scheduler });
@@ -47,12 +62,26 @@ const server = app.listen(config.PORT, () => {
   // Paid-but-unopened requests from a previous run: keep retrying open_case.
   resumePendingOpens({ config, store, submitter, scheduler });
   envelopeWatcher?.start();
+  void every5s(() =>
+    pollVerdicts({
+      server: rpcServer,
+      passphrase: config.STELLAR_NETWORK_PASSPHRASE,
+      caseManagerId: config.CASE_MANAGER_ID,
+      store,
+      keys: { ed25519Sk: config.RELAYER_ED25519_SK, secp256k1Sk: config.RELAYER_SECP256K1_SK },
+      log,
+    }),
+  );
+  void every5s(() =>
+    deliverWebhooks({ store, ed25519Seed: hexToBytes(config.RELAYER_ED25519_SK), log }),
+  );
 });
 
 for (const sig of ['SIGINT', 'SIGTERM'] as const) {
   process.on(sig, () => {
     scheduler.stop();
     envelopeWatcher?.stop();
+    stop.abort();
     server.close(() => process.exit(0));
   });
 }

@@ -57,8 +57,9 @@ export const evaluationRequestSchema = z
     callback_url: z.url().optional(),
     job_ref: z
       .object({
-        contract: z.string().min(1),
-        job_id: z.string().min(1).max(64),
+        contract: z.string().min(1).optional(),
+        // Also a store key and part of a URL, hence the narrow alphabet.
+        job_id: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/),
       })
       .strict()
       .optional(),

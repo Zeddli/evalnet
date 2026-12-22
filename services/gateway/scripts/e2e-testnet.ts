@@ -11,9 +11,7 @@
  * only, never from argv.
  */
 
-import { x402Client, x402HTTPClient } from '@x402/core/client';
-import { createEd25519Signer } from '@x402/stellar';
-import { ExactStellarScheme } from '@x402/stellar/exact/client';
+import { requestEvaluation } from '../src/client.js';
 
 function parseArgs(argv: string[]): Record<string, string> {
   const out: Record<string, string> = {};
@@ -74,53 +72,18 @@ const deliverable = {
   ).toString('base64'),
 };
 
-const body = JSON.stringify({ brief, deliverable, tier: env.TIER });
-
-// --- x402 payment flow -------------------------------------------------------
-
-const signer = createEd25519Signer(env.BUYER_SECRET, 'stellar:testnet');
-const coreClient = new x402Client().register('stellar:*', new ExactStellarScheme(signer));
-const client = new x402HTTPClient(coreClient);
-
-const url = `${env.BASE_URL.replace(/\/+$/, '')}/v1/evaluations`;
-console.log(`POST ${url}`);
-
-const first = await fetch(url, {
-  method: 'POST',
-  headers: { 'content-type': 'application/json' },
-  body,
-});
-console.log(`first response: ${first.status}`);
-
-if (first.status !== 402) {
-  console.error(`expected 402 Payment Required, got ${first.status}: ${(await first.text()).slice(0, 500)}`);
-  process.exit(1);
-}
-const requirements = client.getPaymentRequiredResponse(
-  (name: string) => first.headers.get(name),
-  await first.json(),
+const paid = await requestEvaluation(
+  { baseUrl: env.BASE_URL, walletSecret: env.BUYER_SECRET, maxPayment: 15_000_000n },
+  { brief, deliverable, tier: env.TIER },
 );
-console.log('payment required:', JSON.stringify(requirements.accepts[0], null, 2));
-
-const paymentPayload = await client.createPaymentPayload(requirements);
-const headers = client.encodePaymentSignatureHeader(paymentPayload);
-console.log('payment signed; retrying with PAYMENT-SIGNATURE');
-
-const paid = await fetch(url, {
-  method: 'POST',
-  headers: { 'content-type': 'application/json', ...headers },
-  body,
-});
-const paidBody = await paid.text();
 console.log(`paid response: ${paid.status}`);
-console.log(paidBody.slice(0, 2000));
-
-if (!paid.ok) {
-  console.error('payment/settlement failed — see response above');
+console.log(JSON.stringify(paid.body).slice(0, 2000));
+if (paid.status !== 202 || paid.body['status'] !== 'opened') {
+  console.error('payment or opening failed — see response above');
   process.exit(1);
 }
 
-const result = JSON.parse(paidBody) as {
+const result = paid.body as {
   case_id: string;
   status: string;
   spec_hash: string;

@@ -21,6 +21,16 @@ function skBytes(sk: string | Uint8Array): Uint8Array {
   return bytes;
 }
 
+/** The public halves of the signing keys, in the form IF-1 embeds in `sig`. */
+export function publicKeys(keys: SigningKeys): { ed25519_pk: string; secp256k1_addr: string } {
+  // EVM address = last 20 bytes of keccak256(uncompressed public key).
+  const pub = secp256k1.getPublicKey(skBytes(keys.secp256k1Sk), false); // 65 bytes, 0x04 prefix
+  return {
+    ed25519_pk: hexFromBytes(ed25519.getPublicKey(skBytes(keys.ed25519Sk))),
+    secp256k1_addr: `0x${keccak256(pub.subarray(1)).slice(-40)}`,
+  };
+}
+
 /**
  * Sign an attestation body (IF-1): fills `sig` with the ed25519 signature of
  * the JCS digest and the secp256k1 signature of the EVM digest, plus both
@@ -33,7 +43,6 @@ export function signAttestation(body: AttestationBody, keys: SigningKeys): Attes
   const edSk = skBytes(keys.ed25519Sk);
   const ecSk = skBytes(keys.secp256k1Sk);
 
-  const edPk = ed25519.getPublicKey(edSk);
   const edSig = ed25519.sign(ed25519Digest(body), edSk);
 
   const evm = evmDigest(body);
@@ -45,17 +54,12 @@ export function signAttestation(body: AttestationBody, keys: SigningKeys): Attes
   ecSig.set(recSig.subarray(1, 65));
   ecSig[64] = 27 + recid;
 
-  // EVM address = last 20 bytes of keccak256(uncompressed public key).
-  const pubUncompressed = secp256k1.getPublicKey(ecSk, false); // 65 bytes, 0x04 prefix
-  const addr = `0x${keccak256(pubUncompressed.subarray(1)).slice(-40)}`;
-
   return {
     ...body,
     sig: {
       ed25519: hexFromBytes(edSig),
       secp256k1: hexFromBytes(ecSig),
-      ed25519_pk: hexFromBytes(edPk),
-      secp256k1_addr: addr,
+      ...publicKeys(keys),
     },
   };
 }

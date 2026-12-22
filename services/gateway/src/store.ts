@@ -1,5 +1,6 @@
 import { mkdirSync, renameSync, statSync, writeFileSync, closeSync, openSync, fsyncSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import type { Attestation } from '@evalnet/attestation';
 import type { Envelope } from '@evalnet/evaluator';
 import type { TransactionSubmission } from './stellar.js';
 
@@ -35,6 +36,23 @@ export interface CaseRecord {
   opened_ledger: number;
   tx_hash: string;
   created_at: number;
+  /** CaseManager the case was opened on; absent in records of older versions. */
+  contract?: string;
+  callback_url?: string;
+  /** Last phase seen on-chain (IF-0 name). */
+  phase?: string;
+  /** Final states of the verdict service; absent while the case is followed. */
+  verdict_state?: 'attested' | 'cancelled' | 'refused';
+  verdict_error?: string;
+  attestation?: Attestation;
+  webhook?: WebhookState;
+}
+
+export interface WebhookState {
+  state: 'pending' | 'delivered' | 'failed';
+  attempts: number;
+  /** Unix ms of the next attempt. */
+  next_at: number;
 }
 
 export type RevealStatus = 'pending' | 'done' | 'failed' | 'deadline_passed';
@@ -83,6 +101,7 @@ export interface PendingOpenRecord {
   max_time?: number;
   case_id?: string;
   tx_hash?: string;
+  callback_url?: string;
   created_at: number;
   updated_at: number;
 }
@@ -115,6 +134,11 @@ interface StoreShape {
 }
 
 const EMPTY: StoreShape = { version: 1, cases: {}, reveals: {}, paid_unopened: {} };
+
+/** Ids come from clients: never resolve one to an inherited property. */
+function own<T>(map: Record<string, T>, key: string): T | undefined {
+  return Object.hasOwn(map, key) ? map[key] : undefined;
+}
 
 export class JsonStore {
   private readonly file: string;
@@ -171,7 +195,27 @@ export class JsonStore {
   }
 
   getCase(caseId: string): CaseRecord | undefined {
-    return this.data.cases[caseId];
+    return own(this.data.cases, caseId);
+  }
+
+  /** Merge fields into the stored case, whatever changed since it was read. */
+  patchCase(caseId: string, patch: Partial<CaseRecord>): void {
+    const rec = this.getCase(caseId);
+    if (rec === undefined) throw new Error(`case ${caseId} is not stored`);
+    this.putCase({ ...rec, ...patch });
+  }
+
+  /** Cases on `contract` whose verdict is still to come. */
+  listOpenCases(contract: string): CaseRecord[] {
+    return Object.values(this.data.cases).filter(
+      (c) => c.contract === contract && c.verdict_state === undefined,
+    );
+  }
+
+  listDueWebhooks(nowMs: number): CaseRecord[] {
+    return Object.values(this.data.cases).filter(
+      (c) => c.webhook?.state === 'pending' && c.webhook.next_at <= nowMs,
+    );
   }
 
   putCase(rec: CaseRecord): void {
@@ -189,11 +233,11 @@ export class JsonStore {
   }
 
   getReveal(caseId: string): RevealJob | undefined {
-    return this.data.reveals[caseId];
+    return own(this.data.reveals, caseId);
   }
 
   getPendingOpen(requestId: string): PendingOpenRecord | undefined {
-    return this.data.paid_unopened[requestId];
+    return own(this.data.paid_unopened, requestId);
   }
 
   putPendingOpen(rec: PendingOpenRecord): void {

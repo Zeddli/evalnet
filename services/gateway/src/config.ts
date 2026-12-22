@@ -7,6 +7,12 @@ const secretSeed = z.string().regex(/^S[A-Z2-7]{55}$/, 'S… strkey expected');
 /** Soroban contract id (C…). */
 const contractId = z.string().regex(/^C[A-Z2-7]{55}$/, 'C… strkey expected');
 
+/** 32-byte private key as hex; the message never repeats the value. */
+const signingKey = z
+  .string()
+  .regex(/^(0x)?[0-9a-fA-F]{64}$/, '32-byte hex key expected')
+  .transform((k) => '0x' + k.replace(/^0x/, '').toLowerCase());
+
 export const envSchema = z
   .object({
     STELLAR_RPC_URL: z.url(),
@@ -23,6 +29,17 @@ export const envSchema = z
     PINATA_JWT: z.string().min(1),
     /** IPFS HTTP gateway (the same variable the nodes read). */
     IPFS_GATEWAY_URL: z.string().min(1),
+    /** Attestation signing keys (IF-1): 32-byte hex, 0x optional. */
+    RELAYER_ED25519_SK: signingKey,
+    RELAYER_SECP256K1_SK: signingKey,
+    /**
+     * The gateway's public https origin: job_ref.contract of every web2 case
+     * (IF-1). Configured, never taken from the Host header a client controls.
+     */
+    PUBLIC_ORIGIN: z
+      .string()
+      .regex(/^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$/, 'https origin expected')
+      .default('https://localhost:8787'),
     DATA_DIR: z.string().min(1),
     PORT: z.coerce.number().int().positive().default(8081),
   });

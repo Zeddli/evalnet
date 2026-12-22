@@ -9,6 +9,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "lint": "eslint .",
+    "mcp": "tsx src/mcp.ts",
+    "mcp:live": "tsx scripts/mcp-live.ts",
     "e2e:testnet": "tsx scripts/e2e-testnet.ts"
   },
   "dependencies": {

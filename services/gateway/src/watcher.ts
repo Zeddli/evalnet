@@ -170,7 +170,7 @@ export async function pollEnvelopeWatch(deps: EnvelopeWatcherDeps): Promise<Enve
       continue;
     }
     const cid = await (deps.pinJsonFn ?? pinJson)(deps.pinataJwt, 'envelope.json', envelope);
-    store.putCase({ ...rec, envelope, envelope_cid: cid });
+    store.patchCase(caseId, { envelope, envelope_cid: cid });
     wrapped.push(caseId);
   }
 

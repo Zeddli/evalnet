@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildGatewayApp, processEvaluation, type GatewayDeps, type EvaluationOutcome, type OpenedOutcomeBody } from '../src/app.js';
+import { signAttestation } from '@evalnet/attestation';
 import { JsonStore } from '../src/store.js';
 import { RevealScheduler } from '../src/revealer.js';
 import { HTTPFacilitatorClient } from '@x402/core/server';
@@ -25,6 +26,9 @@ const config = {
   X402_FACILITATOR_URL: 'https://channels.openzeppelin.com/x402/testnet',
   OZ_RELAYER_API_KEY: 'test-key',
   PINATA_JWT: 'test-jwt',
+  RELAYER_ED25519_SK: '0x' + '11'.repeat(32),
+  RELAYER_SECP256K1_SK: '0x' + '22'.repeat(32),
+  PUBLIC_ORIGIN: 'https://gw.example',
   IPFS_GATEWAY_URL: 'amber-rational-canidae-672.mypinata.cloud',
   DATA_DIR: '/tmp/evalnet-gateway-app-test',
   PORT: 8081,
@@ -418,6 +422,127 @@ describe('processEvaluation (paid-path core)', () => {
         deliverable: { mime: 'application/json', bytes_b64: '' },
       }),
     ).rejects.toMatchObject({ code: 'bad_request' });
+  });
+});
+
+describe('job_id', () => {
+  const job = (job_id: string) => ({ ...validBody(), job_ref: { job_id } });
+
+  it('is never charged twice, and cannot be reused for other work', async () => {
+    const events: string[] = [];
+    const app = buildGatewayApp({ ...deps, facilitator: mockFacilitator({ events }) });
+    const first = await paidPost(app, job('order-1'));
+    expect(first.body).toMatchObject({ case_id: '1', status: 'opened' });
+    const paidEvents = events.length;
+
+    const again = await request(app).post('/v1/evaluations').send(job('order-1'));
+    expect(again.status).toBe(202);
+    expect(again.body).toEqual(first.body);
+
+    const other = await request(app)
+      .post('/v1/evaluations')
+      .send({ ...job('order-1'), brief: { ...brief, title: 'something else' } });
+    expect(other.status).toBe(400);
+    expect(events).toHaveLength(paidEvents);
+  });
+
+  it('cannot name an inherited object property', async () => {
+    const app = buildGatewayApp(deps);
+    for (const id of ['__proto__', 'constructor', 'toString']) {
+      expect((await request(app).get(`/v1/evaluations/${id}`)).status, id).toBe(404);
+      expect((await request(app).get(`/v1/cases/${id}/envelope`)).status, id).toBe(404);
+    }
+    const raw = JSON.stringify(job('PLACEHOLDER')).replace('PLACEHOLDER', '__proto__');
+    const res = await request(app)
+      .post('/v1/evaluations')
+      .set('content-type', 'application/json')
+      .send(raw);
+    expect(res.status).toBe(400);
+  });
+});
+
+describe('on-chain job origin', () => {
+  it('is the configured one, whatever Host header the client sends', async () => {
+    const app = buildGatewayApp(deps);
+    const headers = { host: 'evil.example', 'x-forwarded-host': 'evil.example' };
+    const challenge = await request(app).post('/v1/evaluations').set(headers).send(validBody());
+    const accepted = (
+      JSON.parse(
+        Buffer.from(challenge.headers['payment-required'] as string, 'base64').toString('utf8'),
+      ) as { accepts: unknown[] }
+    ).accepts[0];
+    const payment = { x402Version: 2, accepted, payload: { mock: true } };
+    await request(app)
+      .post('/v1/evaluations')
+      .set({
+        ...headers,
+        'payment-signature': Buffer.from(JSON.stringify(payment)).toString('base64'),
+      })
+      .send(validBody());
+    expect(lastOpenArgs!['jobRefContract']).toBe('https://gw.example');
+  });
+});
+
+describe('callback_url', () => {
+  it('is refused before any payment unless it is a public https address', async () => {
+    const app = buildGatewayApp({ ...deps, resolveHost: async () => ['8.8.8.8', '192.168.0.1'] });
+    for (const callback_url of ['http://hook.example/', 'https://127.0.0.1/', 'https://hook.example/']) {
+      const res = await request(app).post('/v1/evaluations').send({ ...validBody(), callback_url });
+      expect(res.status, callback_url).toBe(400);
+      expect(res.body.error.message).toContain('callback_url');
+    }
+  });
+
+  it('is stored with the case', async () => {
+    const app = buildGatewayApp({ ...deps, resolveHost: async () => ['8.8.8.8'] });
+    await paidPost(app, { ...validBody(), callback_url: 'https://hook.example/' });
+    expect(deps.store.getCase('1')!.callback_url).toBe('https://hook.example/');
+  });
+});
+
+describe('verdict routes', () => {
+  it('serves the phase, then the attestation, and verifies it', async () => {
+    const app = buildGatewayApp(deps);
+    await processEvaluation(deps, 'https://gw.example', validBody());
+    const open = await request(app).get('/v1/evaluations/1');
+    expect(open.body).toMatchObject({ case_id: '1', phase: 'Seeding' });
+    expect(open.body).not.toHaveProperty('outcome');
+    for (const secretField of ['content_key', 'salt', 'nonce']) {
+      expect(open.text).not.toContain(secretField);
+    }
+
+    const att = signAttestation(
+      {
+        v: 1,
+        case_id: '1',
+        job_ref: { chain: 'web2', contract: 'https://gw.example', job_id: 'j' },
+        spec_hash: '0x' + 'aa'.repeat(32),
+        deliverable_hash: '0x' + 'bb'.repeat(32),
+        tier: 'low',
+        outcome: 'PASS',
+        counts: { approve: 3, reject: 1, abstain: 0 },
+        stellar: { network: 'testnet', contract: 'C' + 'A'.repeat(55), ledger: 9, tx_hash: 'c'.repeat(64) },
+        issued_at: 1,
+      },
+      { ed25519Sk: config.RELAYER_ED25519_SK, secp256k1Sk: config.RELAYER_SECP256K1_SK },
+    );
+    deps.store.patchCase('1', { phase: 'Finalized', verdict_state: 'attested', attestation: att });
+    const done = await request(app).get('/v1/evaluations/1');
+    expect(done.body).toMatchObject({ phase: 'Finalized', outcome: 'PASS', attestation: att });
+
+    const { ed25519_pk, secp256k1_addr } = att.sig;
+    expect((await request(app).get('/v1/attestation/keys')).body).toEqual({ ed25519_pk, secp256k1_addr });
+
+    const verify = (body: object) => request(app).post('/v1/attestations/verify').send(body);
+    expect((await verify(att)).body).toEqual({ valid: true, reasons: [] });
+    expect((await verify({ ...att, issued_at: 2 })).body.valid).toBe(false);
+    expect((await verify({})).status).toBe(200);
+    expect((await verify({ x: 'x'.repeat(40_000) })).status).toBe(413);
+    const broken = await request(app)
+      .post('/v1/attestations/verify')
+      .set('content-type', 'application/json')
+      .send('{');
+    expect(broken.status).toBe(400);
   });
 });
 
