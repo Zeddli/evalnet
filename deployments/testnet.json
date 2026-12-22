@@ -11,35 +11,37 @@
     "note": "Native XLM Stellar Asset Contract; deterministic built-in ID, no asset deployment transaction required."
   },
   "groth16-verifier": {
-    "contract_id": "CAKILJFIYEUPQI6ZBLQUCIE4TDDTOMBKXNDLOOANUCVPU5CKUGXNHJKE",
+    "contract_id": "CBHKLWE627GEXNA5ANNEHLFYRLJ7NNOZJXU5TVRCXFXTWGPMHTPX76AI",
     "wasm": "target/wasm32v1-none/release/groth16_verifier.wasm",
-    "wasm_hash": "a23fa4dfbdda6627f2062700a2fc0c1013ef1d44f561175a6e003688334a387a",
-    "deploy_tx_hash": "516b0df7a29bf9df167a874d3bb1eb1ddf641aee505940e14500d4eeafe26e82",
+    "wasm_hash": "e8d36ae45a474bf40815b36530c994a0c8917a8e175c69fcd5cb2c9f5102ec8b",
+    "deploy_tx_hash": "88f264ae47fa1a2d0480e683097adc70a5893fe182b1ff24d5b978d616f94e61",
     "ballot_vk": "fixtures/zk/ballot-fixture.json soroban.vk",
-    "claim_vk": "fixtures/zk/claim-fixture.json soroban.vk"
+    "claim_vk": "fixtures/zk/claim-fixture.json soroban.vk",
+    "withdraw_vk": "fixtures/zk/withdraw-fixture.json soroban.vk"
   },
   "registry": {
     "contract_id": "CBQMJWK6IOF5OHAUY34TN53DBFRJ7FU2ODVQNFCGX2CK42723B5KQHSF",
     "wasm": "target/wasm32v1-none/release/evalnet_registry.wasm",
     "wasm_hash": "8dffe5e3c682593adabf3e7205c877435a6009dc3b38d26d4692c4b83b6baf41",
     "deploy_tx_hash": "0f060c23cbf75d9440c309dbff1316a053015631949f902281245a486d72ed14",
-    "set_case_manager_tx_hash": "56a324e3ebe4af1d14dfd7b487fc47838110be117e7dbd91a5ef575135eb087e",
+    "set_case_manager_tx_hash": "acfaaae9683cfe711dd4c56a1327fe133f33945bc3fd047036c4899f259fb9ee",
     "stake_token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
     "min_stake": 10000000,
     "exit_delay_ledgers": 100
   },
   "case-manager": {
-    "contract_id": "CDGAFL4DGQEG7ZE3KNGQO3J6AI5BRUSLI7M7G4UOASGTE6SRYIIPSL4B",
+    "contract_id": "CCHNZTMQQGJLEQYNDYDJWRYROMJXR266TDSOPLPMQBR64ZSIWM4U7QUC",
     "wasm": "target/wasm32v1-none/release/evalnet_case_manager.wasm",
-    "wasm_hash": "de5bb835e09a152d5d5da198837a429b7554b98e3a257095769d5ff0d7eec2fc",
-    "deploy_tx_hash": "0f7333cfdba8e39552d047bd41a8d975d693c7ccb421d953e2989d33341ae6fc",
+    "wasm_hash": "a25434bde219081e31813756f974c7b13e3b08cd0bbe1a71b466fc92a1d0a91e",
+    "deploy_tx_hash": "15a68349aa6461c79938de4b367e5f764eadca73fb3494af0d4f6c5802735f87",
     "registry": "CBQMJWK6IOF5OHAUY34TN53DBFRJ7FU2ODVQNFCGX2CK42723B5KQHSF",
-    "verifier": "CAKILJFIYEUPQI6ZBLQUCIE4TDDTOMBKXNDLOOANUCVPU5CKUGXNHJKE",
+    "verifier": "CBHKLWE627GEXNA5ANNEHLFYRLJ7NNOZJXU5TVRCXFXTWGPMHTPX76AI",
     "fee_token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
     "gateway": "GBH76V6QOHM2GY7JEY6PUBF6RW4FLA4EQ7KI3MG5ZRYQS4LP4IKXJKBG",
     "escrow": "GD6IBCRZHWOAV65244F52VAOURWTNEBBPRS2RILIU3OVCIQ4HICES4NJ",
     "treasury": "GC56OD6TUFVFKQHDNKSP2WQJ3BVD3ENQCW6OVLYHNRKSEJWZQFI3GP7G",
-    "bond_amount": 1000000
+    "bond_amount": 1000000,
+    "payout_pool": "CDRNJHCQ3OVNUJVE6JFB7SWHMIIUKIO5ME5ZRHSDK4UEZV4GCSNUNOQV"
   },
   "superseded": [
     {
@@ -211,6 +213,31 @@
         "treasury": "GC56OD6TUFVFKQHDNKSP2WQJ3BVD3ENQCW6OVLYHNRKSEJWZQFI3GP7G",
         "bond_amount": 1000000
       }
+    },
+    {
+      "groth16-verifier": {
+        "contract_id": "CAKILJFIYEUPQI6ZBLQUCIE4TDDTOMBKXNDLOOANUCVPU5CKUGXNHJKE",
+        "wasm": "target/wasm32v1-none/release/groth16_verifier.wasm",
+        "wasm_hash": "a23fa4dfbdda6627f2062700a2fc0c1013ef1d44f561175a6e003688334a387a",
+        "deploy_tx_hash": "516b0df7a29bf9df167a874d3bb1eb1ddf641aee505940e14500d4eeafe26e82",
+        "ballot_vk": "fixtures/zk/ballot-fixture.json soroban.vk",
+        "claim_vk": "fixtures/zk/claim-fixture.json soroban.vk"
+      }
+    },
+    {
+      "case-manager": {
+        "contract_id": "CDGAFL4DGQEG7ZE3KNGQO3J6AI5BRUSLI7M7G4UOASGTE6SRYIIPSL4B",
+        "wasm": "target/wasm32v1-none/release/evalnet_case_manager.wasm",
+        "wasm_hash": "de5bb835e09a152d5d5da198837a429b7554b98e3a257095769d5ff0d7eec2fc",
+        "deploy_tx_hash": "0f7333cfdba8e39552d047bd41a8d975d693c7ccb421d953e2989d33341ae6fc",
+        "registry": "CBQMJWK6IOF5OHAUY34TN53DBFRJ7FU2ODVQNFCGX2CK42723B5KQHSF",
+        "verifier": "CAKILJFIYEUPQI6ZBLQUCIE4TDDTOMBKXNDLOOANUCVPU5CKUGXNHJKE",
+        "fee_token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+        "gateway": "GBH76V6QOHM2GY7JEY6PUBF6RW4FLA4EQ7KI3MG5ZRYQS4LP4IKXJKBG",
+        "escrow": "GD6IBCRZHWOAV65244F52VAOURWTNEBBPRS2RILIU3OVCIQ4HICES4NJ",
+        "treasury": "GC56OD6TUFVFKQHDNKSP2WQJ3BVD3ENQCW6OVLYHNRKSEJWZQFI3GP7G",
+        "bond_amount": 1000000
+      }
     }
   ],
   "gateway": {
@@ -356,5 +383,14 @@
         "claim.node-g": "69673ee3f54bb988b08275c49812204a1ce61e1d77b75b303a93c21cdb4dbd55"
       }
     }
-  ]
+  ],
+  "payout-pool": {
+    "contract_id": "CDRNJHCQ3OVNUJVE6JFB7SWHMIIUKIO5ME5ZRHSDK4UEZV4GCSNUNOQV",
+    "wasm": "target/wasm32v1-none/release/evalnet_payout_pool.wasm",
+    "wasm_hash": "45d1aacca8626313ee1b2abca59b9cf48464dd69b9f33d635cef917f5091a439",
+    "deploy_tx_hash": "ba2ab03ca7fe70e9a6c09a06a644d3c68fd1119b3778f2033e0c53555564d71d",
+    "verifier": "CBHKLWE627GEXNA5ANNEHLFYRLJ7NNOZJXU5TVRCXFXTWGPMHTPX76AI",
+    "token": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "set_depositor_tx_hash": "e5e528c7bb86d30f4a52c43203cb515f1fe57152e2c76098225b4a71cc1992a8"
+  }
 }

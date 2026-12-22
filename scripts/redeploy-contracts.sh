@@ -20,7 +20,8 @@ record() { # <contract key> <json fields>
     const [file, key, fields] = process.argv.slice(1);
     const d = JSON.parse(fs.readFileSync(file, "utf8"));
     const next = JSON.parse(fields);
-    if (next.contract_id && d[key]) (d.superseded ??= []).push({ [key]: d[key] });
+    if (next.contract_id && d[key]) (d.superseded ??= []).push({ [key]: { ...d[key] } });
+    if (next.contract_id) delete d[key]?.set_depositor_tx_hash;
     d[key] = { ...d[key], ...next };
     fs.writeFileSync(file, JSON.stringify(d, null, 2) + "\n");' "$FILE" "$1" "$2"
 }
@@ -61,8 +62,13 @@ if [ "${1:-}" = "verifier" ]; then
 fi
 VERIFIER="$(get 'd["groth16-verifier"].contract_id')"
 
-deploy payout-pool evalnet_payout_pool --admin "$ADMIN" --verifier "$VERIFIER" --token "$TOKEN"
-POOL="$OUT"
+# A recorded pool without a depositor is left over from a failed run: use it.
+if [ "$(get 'Boolean(d["payout-pool"] && !d["payout-pool"].set_depositor_tx_hash)')" = "true" ]; then
+  POOL="$(get 'd["payout-pool"].contract_id')"
+else
+  deploy payout-pool evalnet_payout_pool --admin "$ADMIN" --verifier "$VERIFIER" --token "$TOKEN"
+  POOL="$OUT"
+fi
 deploy case-manager evalnet_case_manager --admin "$ADMIN" \
   --registry "$(get 'd.registry.contract_id')" --verifier "$VERIFIER" --fee_token "$TOKEN" \
   --gateway "$(get 'd["case-manager"].gateway')" \
