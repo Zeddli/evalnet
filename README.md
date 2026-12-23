@@ -20,7 +20,7 @@ pnpm install && pnpm demo
 ```
 
 Open http://localhost:8080. **Live run** shows agents on Base, on Stellar and on the web having work judged
-by the same committee at the same time, with one of the four judges set to vote wrongly. The other pages
+by the same committee at the same time, with one of the four judges out of order. The other pages
 show every real testnet case, each step linked to its transaction, and a checker that compares a signed verdict with the contract on Stellar. Press **Flip the verdict and
 check** to see a forgery fail.
 
@@ -63,6 +63,9 @@ One full case per path. The dashboard links every step of every recorded case.
 | Base Sepolia, ERC-8183 | 6383565, pass 4–0 | [work submitted](https://sepolia.basescan.org/tx/0x99e4195ea0c4896979be43b2aa410ddd1e37a5e36e30149efd8883d1f9d18422), [verdict](https://stellar.expert/explorer/testnet/tx/f6df46164122295bba6dbe3abe1ac09e1f42db3d3073b89083b6793e7b6a5beb), [provider paid](https://sepolia.basescan.org/tx/0xfbb5228aff6452861be2bb01930fc7f23b2e43c62d0de48c5e9913d2b18c93ef) |
 | Stellar escrow, good work | 6384315, pass 4–0 | [job created](https://stellar.expert/explorer/testnet/tx/bead8c57274ddc87a64159d9fd3218164fe98f505c2c7f0298471c32c3667636), [deposit](https://stellar.expert/explorer/testnet/tx/21dd7efcba15fbfe274cafa7f5be010269b8a3811d105e7b0755055784c430dd), [work submitted](https://stellar.expert/explorer/testnet/tx/44bc2683fba4f6d6651965ac8fa4a5133e64030ba019a1141cbfdd214f2d8d1c), [verdict](https://stellar.expert/explorer/testnet/tx/0e882172f972f09090f1f3c15a84048b997193172b0e8653e70e235e43b1290e), [provider paid](https://stellar.expert/explorer/testnet/tx/6cf002cfc6b1ae5c5295daaa84d4a8d0d5b43e47bfd59801d635df92e88e8acd) |
 | Stellar escrow, bad work | 6384316, fail 0–4 | [deposit](https://stellar.expert/explorer/testnet/tx/514de69fb72d89ab4ef2f0eec1391be3c38983b9a067e727fcc53b16ae74e29e), [work submitted](https://stellar.expert/explorer/testnet/tx/d457d19dfb89837025c1da30ee527e9228f7777b5d0011830384fecee35542b2), [verdict](https://stellar.expert/explorer/testnet/tx/5fb8d13f4620f9efd0325d118955eae2d55373a732cc08c139a60a3fb8879397), [buyer refunded](https://stellar.expert/explorer/testnet/tx/4d427736c40abaedb3aaeb75f5d08f2ae169d43b1d08e5e56194d4979688704b) |
+| Same run: Base, bad work | 6384328, fail 0–4 | [work submitted](https://sepolia.basescan.org/tx/0xc0f6b3ece64fb680e12131a0f82e05fa0c8b0840dc7b3a3ac23242d381132c13), [verdict](https://stellar.expert/explorer/testnet/tx/7759480330133b01c44e7e980b2c65c9240d0cea60aa998815f578cccc8fee07), [buyer refunded on Base](https://sepolia.basescan.org/tx/0x50fe453e9ef336bce2eb1792491ca524799280b03ba8a71db6d292ad4a35b587) |
+| Same run: Stellar, good work | 6384327, pass 3–1 | [work submitted](https://stellar.expert/explorer/testnet/tx/a301985b3222d15a10a29a15de09b29ef9cb127253f73cfd8ad36ca21fd8c33f), [verdict](https://stellar.expert/explorer/testnet/tx/a97d9df7714bf33a37d499b64eba4499d44447234a874535d0c3cb8d3d2e0d03), [seller paid](https://stellar.expert/explorer/testnet/tx/e706cd6adefdd592032ef82710f60260b96857ad2a3bbc56a55a0778a95fd93c) |
+| Same run: web2, good work | 6384326, pass 3–1 | [open](https://stellar.expert/explorer/testnet/tx/367b330711459c3a40c592ce34f6384c4c5beeb134bd512d245d2112db434688), [verdict](https://stellar.expert/explorer/testnet/tx/4de79b78405301785a53dd6e0baec28abf3431532c627aeb016d02e6d9f36285) |
 | Base Sepolia, bad work, one lying judge | 6384322, fail 1–3 | [work submitted](https://sepolia.basescan.org/tx/0xfd594f8dfec0d5a0dd8e0ec2e70b01b7968ada626c7644f82c720ac51a00366f), [verdict](https://stellar.expert/explorer/testnet/tx/f8cfd6226ab43e5f2ff941fb39a7e06dee66649fb041bc63cd84bccaf36f75ac), [buyer refunded on Base](https://sepolia.basescan.org/tx/0x2e741251c2367a6fb0112d0ed15c0054d705898bcf74e04218b53c184567e55e) |
 | Stellar escrow, two faulty judges | 6384321, inconclusive 2–2 | [work submitted](https://stellar.expert/explorer/testnet/tx/bf247bcc6e705b7eb6d7321f6817ec9b20df30202389c85c0b4a7f250781b941), [verdict](https://stellar.expert/explorer/testnet/tx/f83c0e5f8d8646f453751607f415cfc24941b71bb6e4b65880649312c1674520), [buyer refunded](https://stellar.expert/explorer/testnet/tx/6bae28013cfaea62c82cfe841ddb4bdcb78af0c12e3ce095011f743efedf32af) |
 | Web2, two faulty judges | 6384320, inconclusive 2–2 | [open](https://stellar.expert/explorer/testnet/tx/cbef1b024776ccb29cac9d4b01e2221172498cb97eae8e212f1462abe916bb91), [verdict](https://stellar.expert/explorer/testnet/tx/19734d1862c8ad303e91b8c804a08b0620191a27ab0303922f84dbaefc0874cc) |
@@ -80,9 +83,11 @@ One full case per path. The dashboard links every step of every recorded case.
 
 Cases 0 to 6383565 ran on earlier CaseManager deployments. [deployments/](deployments) has every address and hash.
 
-The last three ran at the same time, with one judge set to cast the opposite of what it judged. A second
-judge then ran out of model quota and voted "reject" without an answer. Two faulty judges are one more than a
-committee of four can absorb, so the two good deliveries were not approved.
+In the rows marked "same run", agents in three places used one committee at the same time. One of the four judges
+had lost its AI model and rejected every job unread. The two good deliveries still passed, 3–1.
+
+An earlier run had two faulty judges: that one, and one we set to cast the opposite of what it judged. Two are one more
+than a committee of four can absorb, so its good deliveries were not approved.
 
 **Not shown live yet:** cancelled cases are covered by contract tests only, and only the 4-judge committee has run live.
 

@@ -6,9 +6,10 @@
  * shows under "Live run".
  *
  *   EVALNET_WALLET_SECRET=$(stellar keys secret evalnet-buyer) \
- *     pnpm -C services/gateway agents:live [base] [stellar] [web2] [--faulty-judge]
+ *     pnpm -C services/gateway agents:live [base] [stellar] [web2] [--faulty-judge] [--note=<text>]
  *
  * --faulty-judge only labels the run: start the nodes with FAULTY_NODE=<x>.
+ * --note is shown on the page, for anything a viewer should know about the run.
  */
 import { randomUUID } from 'node:crypto';
 import { renameSync, writeFileSync } from 'node:fs';
@@ -27,6 +28,7 @@ import { loadBaseEnv } from './base-env.js';
 import { actor, submitJob } from './base-lib.js';
 
 const VERDICT_TIMEOUT_MS = 50 * 60_000;
+const OPEN_TIMEOUT_MS = 5 * 60_000;
 const POLL_MS = 5_000;
 const gatewayUrl = process.env['EVALNET_GATEWAY_URL'] ?? 'http://127.0.0.1:8787';
 const walletSecret = process.env['EVALNET_WALLET_SECRET'];
@@ -121,10 +123,9 @@ async function runBase(l: LiveLane): Promise<void> {
       job_ref: { chain: 'base-sepolia', contract: commerce!.toLowerCase(), job_id: jobId.toString(), submit_tx: submitTx },
     },
   );
-  const opened = res.body as { case_id?: string; stellar?: { tx_hash: string } };
-  if (opened.case_id === undefined) throw new Error(`evaluation refused: ${res.status} ${JSON.stringify(res.body)}`);
-  l.case_id = opened.case_id;
-  step(l, 'Case opened on Stellar for this Base job', stellarTx(opened.stellar!.tx_hash));
+  const { caseId, tx } = await openedCase(res.body);
+  l.case_id = caseId;
+  step(l, 'Case opened on Stellar for this Base job', stellarTx(tx));
 
   for (const end = Date.now() + VERDICT_TIMEOUT_MS; Date.now() < end; await sleep(POLL_MS)) {
     const status = (await fetch(`${gatewayUrl}/v1/evaluations/${l.case_id}`)
@@ -190,14 +191,15 @@ async function runWeb2(l: LiveLane): Promise<void> {
   };
   try {
     step(l, 'Seller agent delivered the work');
-    const opened = (await call('request_evaluation', {
+    const answer = await call('request_evaluation', {
       tier: 'low',
       brief: briefOf(LIBRARY),
       deliverable: { mime: 'text/plain', bytes_b64: Buffer.from(l.work).toString('base64') },
-    })) as { case_id: string; stellar: { tx_hash: string } };
-    l.case_id = opened.case_id;
+    });
     step(l, 'Buyer agent paid 0.5 USDC over HTTP (x402)');
-    step(l, 'Case opened on Stellar for this web job', stellarTx(opened.stellar.tx_hash));
+    const { caseId, tx } = await openedCase(answer);
+    l.case_id = caseId;
+    step(l, 'Case opened on Stellar for this web job', stellarTx(tx));
 
     for (const end = Date.now() + VERDICT_TIMEOUT_MS; Date.now() < end; await sleep(POLL_MS)) {
       const v = await call('get_verdict', { case_id: l.case_id }).catch(() => ({}) as Record<string, unknown>);
@@ -214,6 +216,25 @@ async function runWeb2(l: LiveLane): Promise<void> {
   } finally {
     await client.close();
   }
+}
+
+/**
+ * The case of a paid request. When another case opens in the same ledger the
+ * gateway answers "pending_open" and tries again by itself.
+ */
+async function openedCase(body: Record<string, unknown>): Promise<{ caseId: string; tx: string }> {
+  if (typeof body['case_id'] === 'string') {
+    return { caseId: body['case_id'], tx: (body['stellar'] as { tx_hash: string }).tx_hash };
+  }
+  const requestId = body['request_id'];
+  if (typeof requestId !== 'string') throw new Error(`evaluation refused: ${JSON.stringify(body)}`);
+  for (const end = Date.now() + OPEN_TIMEOUT_MS; Date.now() < end; await sleep(POLL_MS)) {
+    const r = (await fetch(`${gatewayUrl}/v1/evaluations/${encodeURIComponent(requestId)}`)
+      .then((x) => x.json())
+      .catch(() => ({}))) as { case_id?: string; tx_hash?: string };
+    if (r.case_id !== undefined) return { caseId: r.case_id, tx: r.tx_hash! };
+  }
+  throw new Error('paid, but the case was not opened in time');
 }
 
 const sample = sampleList();
@@ -238,14 +259,16 @@ const LANES: Record<LiveLane['id'], { lane: LiveLane; run: (l: LiveLane) => Prom
 };
 
 const args = process.argv.slice(2).filter((a) => a !== '--');
-const names = args.filter((a) => a !== '--faulty-judge');
+const note = args.find((a) => a.startsWith('--note='))?.slice('--note='.length);
+const names = args.filter((a) => !a.startsWith('--'));
 if (!names.every((n) => Object.hasOwn(LANES, n))) {
-  throw new Error('usage: agents:live [base] [stellar] [web2] [--faulty-judge]');
+  throw new Error('usage: agents:live [base] [stellar] [web2] [--faulty-judge] [--note=<text>]');
 }
 const chosen = Object.values(LANES).filter((x) => names.length === 0 || names.includes(x.lane.id));
 const run: LiveRun = {
   started_at: new Date().toISOString(),
   faulty_judge: args.includes('--faulty-judge'),
+  ...(note === undefined ? {} : { note }),
   lanes: chosen.map((x) => x.lane),
 };
 

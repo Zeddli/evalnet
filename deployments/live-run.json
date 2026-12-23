@@ -1,7 +1,7 @@
 {
-  "started_at": "2026-12-22T14:29:12.322Z",
-  "faulty_judge": true,
-  "note": "A second judge ran out of model quota during this run and voted “reject” without an answer. Two faulty judges are more than four can absorb, so the two good deliveries were not approved. On the Base job its vote happened to be the right one.",
+  "started_at": "2026-12-23T00:58:38.373Z",
+  "faulty_judge": false,
+  "note": "One of the four judges has lost its AI model, so it rejects every job without reading it.",
   "lanes": [
     {
       "id": "base",
@@ -17,32 +17,32 @@
       "status": "refunded",
       "steps": [
         {
-          "text": "Job 3 created on Base",
-          "at": "2026-12-22T14:29:16.867Z",
-          "url": "https://sepolia.basescan.org/tx/0x83f56f22b585b8fdeb7e13646db240e87d4fa0a4325481ea995bed70ef6af6b5"
+          "text": "Job 5 created on Base",
+          "at": "2026-12-23T00:58:41.761Z",
+          "url": "https://sepolia.basescan.org/tx/0x5e39e2d231670d0e985045342de52b2d0f53368b6878d087151b25358d0e97dd"
         },
         {
           "text": "Buyer agent put the money in escrow",
-          "at": "2026-12-22T14:29:25.168Z",
-          "url": "https://sepolia.basescan.org/tx/0x7419180875feb32e3b48645a3087948efed51bf12e01a2e9e32200885d2f12f8"
+          "at": "2026-12-23T00:58:48.644Z",
+          "url": "https://sepolia.basescan.org/tx/0x5beb8139ad0690a3c593d9e4ff7c3f0f5201554d541f1a15e196bd9a8ff101cb"
         },
         {
           "text": "Seller agent delivered the work",
-          "at": "2026-12-22T14:29:27.182Z",
-          "url": "https://sepolia.basescan.org/tx/0xfd594f8dfec0d5a0dd8e0ec2e70b01b7968ada626c7644f82c720ac51a00366f"
+          "at": "2026-12-23T00:58:53.107Z",
+          "url": "https://sepolia.basescan.org/tx/0xc0f6b3ece64fb680e12131a0f82e05fa0c8b0840dc7b3a3ac23242d381132c13"
         },
         {
           "text": "Case opened on Stellar for this Base job",
-          "at": "2026-12-22T14:29:54.360Z",
-          "url": "https://stellar.expert/explorer/testnet/tx/68a047e748bff7aab820f52b0e8f9a4679f7c9a4838dae416f762112bf0e77d3"
+          "at": "2026-12-23T00:59:17.371Z",
+          "url": "https://stellar.expert/explorer/testnet/tx/6863afc2cb9fa9f2a43ad818c018d3fd2d7db8964ec571c53cf493b116e7af32"
         },
         {
           "text": "Buyer agent refunded 5 test USDC on Base",
-          "at": "2026-12-22T14:35:04.797Z",
-          "url": "https://sepolia.basescan.org/tx/0x2e741251c2367a6fb0112d0ed15c0054d705898bcf74e04218b53c184567e55e"
+          "at": "2026-12-23T01:03:18.376Z",
+          "url": "https://sepolia.basescan.org/tx/0x50fe453e9ef336bce2eb1792491ca524799280b03ba8a71db6d292ad4a35b587"
         }
       ],
-      "case_id": "6384322"
+      "case_id": "6384328"
     },
     {
       "id": "stellar",
@@ -55,38 +55,38 @@
         "The text invites people to a neighbourhood clean-up and says where to meet"
       ],
       "work": "Join us for the Green Lane clean-up this Saturday. We meet at 9:30 in front of the community hall. Gloves and bags are provided, and there is tea for everyone afterwards.",
-      "status": "refunded",
+      "status": "paid",
       "steps": [
         {
           "text": "Test accounts created for a buyer and a seller",
-          "at": "2026-12-22T14:29:23.066Z"
+          "at": "2026-12-23T00:58:47.181Z"
         },
         {
-          "text": "Job 4 created",
-          "at": "2026-12-22T14:29:27.812Z",
-          "url": "https://stellar.expert/explorer/testnet/tx/f793b64c52d399e1d628c98911c23b7743199248fa01567052c206e9e79a25ff"
+          "text": "Job 6 created",
+          "at": "2026-12-23T00:58:54.431Z",
+          "url": "https://stellar.expert/explorer/testnet/tx/3044bc50d7753daabe8c592025730f57921838f3c66d0b2e882a63ecd8a73ace"
         },
         {
           "text": "Buyer deposited 5 XLM and the judges’ fee",
-          "at": "2026-12-22T14:29:31.730Z",
-          "url": "https://stellar.expert/explorer/testnet/tx/855c0cb7519ec3da91f31425af036a003570c874bf33e7a3c586a82af203a141"
+          "at": "2026-12-23T00:58:57.942Z",
+          "url": "https://stellar.expert/explorer/testnet/tx/49bf2fdbbe6f60546921c54a7af6ef21852c3b53a79b9bd0e6ced285cfb1793a"
         },
         {
           "text": "Seller delivered the work",
-          "at": "2026-12-22T14:29:37.086Z",
-          "url": "https://stellar.expert/explorer/testnet/tx/bf247bcc6e705b7eb6d7321f6817ec9b20df30202389c85c0b4a7f250781b941"
+          "at": "2026-12-23T00:59:02.730Z",
+          "url": "https://stellar.expert/explorer/testnet/tx/a301985b3222d15a10a29a15de09b29ef9cb127253f73cfd8ad36ca21fd8c33f"
         },
         {
           "text": "Judges are deciding",
-          "at": "2026-12-22T14:29:52.267Z"
+          "at": "2026-12-23T00:59:16.224Z"
         },
         {
-          "text": "Buyer refunded 5 XLM",
-          "at": "2026-12-22T14:33:48.894Z",
-          "url": "https://stellar.expert/explorer/testnet/tx/6bae28013cfaea62c82cfe841ddb4bdcb78af0c12e3ce095011f743efedf32af"
+          "text": "Seller paid 5 XLM",
+          "at": "2026-12-23T01:02:47.679Z",
+          "url": "https://stellar.expert/explorer/testnet/tx/e706cd6adefdd592032ef82710f60260b96857ad2a3bbc56a55a0778a95fd93c"
         }
       ],
-      "case_id": "6384321"
+      "case_id": "6384327"
     },
     {
       "id": "web2",
@@ -99,27 +99,27 @@
         "The text announces that a library is opening and says where it is"
       ],
       "work": "The new Riverside Library opens on Monday at 12 Mill Street, next to the old bridge. It is open from 9:00 to 18:00 every weekday, and everyone is welcome to borrow books for free.",
-      "status": "inconclusive",
+      "status": "passed",
       "steps": [
         {
           "text": "Seller agent delivered the work",
-          "at": "2026-12-22T14:29:13.440Z"
+          "at": "2026-12-23T00:58:39.783Z"
         },
         {
           "text": "Buyer agent paid 0.5 USDC over HTTP (x402)",
-          "at": "2026-12-22T14:29:33.898Z"
+          "at": "2026-12-23T00:58:58.824Z"
         },
         {
           "text": "Case opened on Stellar for this web job",
-          "at": "2026-12-22T14:29:33.898Z",
-          "url": "https://stellar.expert/explorer/testnet/tx/cbef1b024776ccb29cac9d4b01e2221172498cb97eae8e212f1462abe916bb91"
+          "at": "2026-12-23T00:58:58.824Z",
+          "url": "https://stellar.expert/explorer/testnet/tx/367b330711459c3a40c592ce34f6384c4c5beeb134bd512d245d2112db434688"
         },
         {
           "text": "Buyer agent received the signed verdict and checked it",
-          "at": "2026-12-22T14:33:37.682Z"
+          "at": "2026-12-23T01:02:31.920Z"
         }
       ],
-      "case_id": "6384320"
+      "case_id": "6384326"
     }
   ]
 }

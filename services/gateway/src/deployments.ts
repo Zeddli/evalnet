@@ -28,7 +28,7 @@ export interface LiveRun {
   started_at: string;
   /** One of the four judges was set to cast the opposite of what it judged. */
   faulty_judge: boolean;
-  /** Added by hand when the run needs explaining. */
+  /** Anything a viewer should know about this run. */
   note?: string;
   lanes: LiveLane[];
 }

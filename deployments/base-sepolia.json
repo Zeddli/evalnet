@@ -41,6 +41,16 @@
       "stellar_finalize_tx": "f8cfd6226ab43e5f2ff941fb39a7e06dee66649fb041bc63cd84bccaf36f75ac",
       "settle_tx": "0x2e741251c2367a6fb0112d0ed15c0054d705898bcf74e04218b53c184567e55e",
       "note": "Fault drill with one lying judge. The gateway settled the job and the client got its 5 tUSDC back."
+    },
+    {
+      "job_id": "5",
+      "case_id": "6384328",
+      "result": "FAIL 0-4",
+      "submit_tx": "0xc0f6b3ece64fb680e12131a0f82e05fa0c8b0840dc7b3a3ac23242d381132c13",
+      "stellar_open_tx": "6863afc2cb9fa9f2a43ad818c018d3fd2d7db8964ec571c53cf493b116e7af32",
+      "stellar_finalize_tx": "7759480330133b01c44e7e980b2c65c9240d0cea60aa998815f578cccc8fee07",
+      "settle_tx": "0x50fe453e9ef336bce2eb1792491ca524799280b03ba8a71db6d292ad4a35b587",
+      "note": "Ran together with a Stellar and a web2 job. The gateway settled the job and the client got its 5 tUSDC back."
     }
   ]
 }

@@ -293,8 +293,8 @@ Evaluator output
 REST
 | Route | Body / result |
 |---|---|
-| `POST /v1/evaluations` | Body `{brief, deliverable?: {mime, bytes_b64}, deliverable_url?, tier?: "low"\|"medium"\|"high", callback_url?, job_ref?, buyer_seed_commit?}`. No payment → `402` with x402 `PaymentRequired` (scheme `exact`, network `stellar:testnet`, asset USDC SAC, `amount` per tier). Paid → `202 {case_id, status:"opened", spec_hash, deliverable_hash, stellar:{contract, tx_hash}}` |
-| `GET /v1/evaluations/:case_id` | `200 {case_id, phase, outcome?, counts?, attestation?, settlement?}`; also accepts the `job_id` of a paid request |
+| `POST /v1/evaluations` | Body `{brief, deliverable?: {mime, bytes_b64}, deliverable_url?, tier?: "low"\|"medium"\|"high", callback_url?, job_ref?, buyer_seed_commit?}`. No payment → `402` with x402 `PaymentRequired` (scheme `exact`, network `stellar:testnet`, asset USDC SAC, `amount` per tier). Paid → `202 {case_id, status:"opened", spec_hash, deliverable_hash, stellar:{contract, tx_hash}}`. If the case could not be opened at once, `202 {status:"pending_open", request_id, ...}`: the gateway keeps trying, so poll with the `request_id` until `case_id` appears |
+| `GET /v1/evaluations/:case_id` | `200 {case_id, phase, outcome?, counts?, attestation?, settlement?}`; also accepts the `request_id` or `job_id` of a paid request, with `{status, case_id?, tx_hash?}` |
 | `POST /v1/cases/:case_id/content` | Body `{brief, deliverable}`, free. Stellar escrow jobs only (see below) → `200 {case_id, status:"accepted"}` |
 | `GET /v1/cases/:case_id/envelope` | `200 IF-4` (members only see their wrapped key work) |
 | `GET /v1/attestation/keys` | `200 {ed25519_pk, secp256k1_addr}` |

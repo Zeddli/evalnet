@@ -249,8 +249,10 @@ async function livePage() {
     h('p', { class: 'muted' },
       'Each buyer agent hired a seller agent where it lives. All the work goes to the same judges, ' +
         'Stellar counts the votes, and the verdict goes back to each place.'),
-    run.faulty_judge
-      ? h('p', { class: 'panel note' }, h('strong', null, 'Fault drill: '), 'one of the four judges is set to vote the wrong way on every job.', run.note ? ` ${run.note}` : undefined)
+    run.faulty_judge || run.note
+      ? h('p', { class: 'panel note' },
+          run.faulty_judge ? [h('strong', null, 'Fault drill: '), 'one of the four judges is set to vote the wrong way on every job. '] : undefined,
+          run.note)
       : undefined,
     h('div', { class: 'lanes' }, run.lanes.map((l, i) => {
       const [text, cls] = LANE_STATUS[l.status] ?? [l.status, ''];
