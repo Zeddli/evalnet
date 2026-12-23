@@ -49,11 +49,16 @@ export const envSchema = z
     /** Jobs paid in Circle's USDC, whose sellers may be paid on another chain. */
     BASE_USDC_COMMERCE: evmAddress.optional(),
     BASE_SELLER_ACCOUNTS: evmAddress.optional(),
-    /** Settles x402 payments made on Base. */
+    /** Settles x402 payments made on Base and Solana. */
     BASE_X402_FACILITATOR_URL: z.url().default('https://x402.org/facilitator'),
     SOLANA_RPC_URL: z.url().default('https://api.devnet.solana.com'),
     /** Pays the gas of settlements and receives the fees paid on Base; it has no other rights. */
     BASE_SETTLER_SK: signingKey.optional(),
+    /** Solana lane: our escrow program there, and the key (32-byte hex seed) that pays its fees. */
+    SOLANA_ESCROW: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, 'program address expected').optional(),
+    SOLANA_SETTLER_SK: signingKey.optional(),
+    /** Stellar lane: our UsdcEscrow contract. */
+    STELLAR_USDC_ESCROW: contractId.optional(),
     /** "1" turns on the "Try a case" page, for callers on this machine only. */
     TRY_SAMPLES: z.enum(['0', '1']).optional(),
     DATA_DIR: z.string().min(1),
@@ -68,6 +73,10 @@ export const envSchema = z
       (c.BASE_USDC_COMMERCE === undefined) === (c.BASE_SELLER_ACCOUNTS === undefined) &&
       (c.BASE_USDC_COMMERCE === undefined || c.BASE_COMMERCE !== undefined),
     'BASE_USDC_COMMERCE and BASE_SELLER_ACCOUNTS go together, and need the Base lane',
+  )
+  .refine(
+    (c) => (c.SOLANA_ESCROW === undefined) === (c.SOLANA_SETTLER_SK === undefined),
+    'set SOLANA_ESCROW and SOLANA_SETTLER_SK together, or neither',
   );
 // Not .strict(): this parses the whole process.env, which always carries
 // unrelated variables (PATH, HOME, ...). Unknown keys are stripped instead.

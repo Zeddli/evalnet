@@ -108,7 +108,7 @@ flowchart LR
 | **OpenZeppelin Relayer (Channels)** | Submits ballots and claims so the evaluator's own account never appears as the sender. **Without this, ballots can be traced back to evaluators.** | Free on testnet |
 | **Muxed contract addresses** (P30 "Bell") | Each Stellar job gets its own deposit address on one escrow contract. Web2 and exchange payers just send to an address. | Live on mainnet, and no one has built on it yet |
 | **x402 + MPP** | Evaluation fees paid over HTTP. MPP sessions for platforms that send many evaluations. | Live, with testnet facilitator |
-| **Circle CCTP** | Pays sellers on Solana and Stellar for jobs held in escrow on Base. Planned: moves fees collected on Base into the Stellar treasury | Payouts live on testnet |
+| **Circle CCTP** | Pays a seller on Base, Solana or Stellar for a job held in escrow on another of them. Planned: moves fees collected on Base into the Stellar treasury | Payouts live on testnet |
 | **Axelar GMP / LayerZero** (phase 2) | Sends verdicts to other chains without a trusted relayer | Axelar's Stellar GMP is live on testnet; Base and Solana as destinations are unconfirmed |
 | OpenZeppelin Confidential Tokens (phase 2, optional) | Hiding stake and fee amounts for institutional evaluators | Its verifier isn't zero-knowledge yet, so it's skipped for now |
 
@@ -298,9 +298,10 @@ All integrations return the same **verdict attestation**:
 - **Timing:** ERC-8183 has no evaluator deadline, only `expiredAt`. The gateway refuses jobs whose `expiredAt` is earlier than the tier's evaluation time plus a safety margin.
 
 ### 8.2 Solana devnet
-- An **Anchor** escrow program shaped like ERC-8183: `create_job`, `fund`, `submit`, `complete`, `reject`, `claim_refund`.
-- Its evaluator is a PDA, and `complete` and `reject` require an attestation signed with the relayer's ed25519 key, checked through the Ed25519 signature-verification program.
-- **Fees:** paid through x402 on Solana (USDC), then moved through CCTP.
+- An **Anchor** escrow program: `create_job` (takes the money), `submit`, `settle`, `forward`, `refund` (IF-6).
+- Each job names its evaluator's ed25519 key. `settle` rebuilds the verdict's digest from the job itself and requires that key's signature, checked by Solana's Ed25519 program in the instruction before.
+- **Sellers on other chains:** the job fixes a CCTP destination, and `forward` can only send the money there.
+- **Fees:** paid through x402 on Solana (USDC).
 
 ### 8.3 Web2
 - **REST API:**
@@ -314,6 +315,7 @@ All integrations return the same **verdict attestation**:
 ### 8.4 Stellar-native
 - A buyer funds `StellarEscrow` at the job's muxed address, and `CaseManager` settles it directly.
 - **No relayer at all.** This is the trust-minimised reference path.
+- **Sellers on other chains:** a second contract, `UsdcEscrow`, holds USDC. The gateway opens the case after an x402 payment, but the contract reads the verdict from `CaseManager` itself, then sends the money through CCTP to the destination fixed in the job.
 
 ---
 
@@ -332,14 +334,14 @@ All integrations return the same **verdict attestation**:
 
 ## 10. Repository layout
 ```
-contracts/            Soroban (Rust): registry, case-manager, groth16-verifier, payout-pool, stellar-escrow
+contracts/            Soroban (Rust): registry, case-manager, groth16-verifier, payout-pool, stellar-escrow, usdc-escrow
 circuits/             Circom: ballot, claim, withdraw; build scripts and trusted-setup ceremony
 packages/attestation/ Verdict schema, signing, verify-attestation (TypeScript)
 packages/zk/          snarkjs wrappers, Poseidon helpers matching the host functions
 services/gateway/     REST + MCP + x402/MPP + IPFS + relayer adapters
 services/evaluator/   Evaluator node
 adapters/base/        Foundry: EvalNetEvaluator.sol, ERC-8183 reference deployment, ACP agent
-adapters/solana/      Anchor escrow program and client
+adapters/solana/      Anchor escrow program (its client is in services/gateway)
 apps/dashboard/       Cases, committees, verdicts, attestation checker
 AGENTS.md             How to run, one-command demo, env vars (no secrets)
 ```

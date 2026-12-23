@@ -7,15 +7,21 @@ import { x402Client, x402HTTPClient } from '@x402/core/client';
 import { createEd25519Signer } from '@x402/stellar';
 import { ExactEvmScheme } from '@x402/evm/exact/client';
 import { ExactStellarScheme } from '@x402/stellar/exact/client';
+import { ExactSvmScheme } from '@x402/svm/exact/client';
+import { createKeyPairSignerFromBytes, getBase58Encoder } from '@solana/kit';
 import type { Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { BASE_NETWORK, USDC_BASE, USDC_TESTNET } from './tiers.js';
+import { USDC_SOLANA } from './cctp.js';
+import { BASE_NETWORK, SOLANA_NETWORK, USDC_BASE, USDC_TESTNET } from './tiers.js';
 
 export interface EvaluationClientOptions {
   baseUrl: string;
-  /** The paying wallet: an S… seed on Stellar, or a 0x key to pay on Base (Base jobs only). */
+  /**
+   * The paying wallet: an S… seed on Stellar, a 0x key to pay on Base (Base jobs only), or a
+   * base58 keypair to pay on Solana (Solana jobs only).
+   */
   walletSecret: string;
-  /** Highest amount to sign for, in USDC base units (7 decimals on Stellar, 6 on Base). */
+  /** Highest amount to sign for, in USDC base units (7 decimals on Stellar, 6 elsewhere). */
   maxPayment: bigint;
   fetchFn?: typeof fetch;
 }
@@ -42,16 +48,7 @@ export async function requestEvaluation(
   const first = await post({});
   if (first.status !== 402) return read(first);
 
-  const onBase = opts.walletSecret.startsWith('0x');
-  const [network, asset] = onBase ? [BASE_NETWORK, USDC_BASE] : ['stellar:testnet', USDC_TESTNET];
-  const client = new x402HTTPClient(
-    onBase
-      ? new x402Client().register(BASE_NETWORK, new ExactEvmScheme(privateKeyToAccount(opts.walletSecret as Hex)))
-      : new x402Client().register(
-          'stellar:testnet',
-          new ExactStellarScheme(createEd25519Signer(opts.walletSecret, 'stellar:testnet')),
-        ),
-  );
+  const { network, asset, client } = await wallet(opts.walletSecret);
   const required = client.getPaymentRequiredResponse((name) => first.headers.get(name), await first.json());
   const accepted = required.accepts.filter(
     (a) =>
@@ -68,4 +65,20 @@ export async function requestEvaluation(
   }
   const payment = await client.createPaymentPayload({ ...required, accepts: [accepted[0]!] });
   return read(await post(client.encodePaymentSignatureHeader(payment)));
+}
+
+async function wallet(secret: string) {
+  const on = (network: `${string}:${string}`, asset: string, scheme: Parameters<x402Client['register']>[1]) => ({
+    network,
+    asset,
+    client: new x402HTTPClient(new x402Client().register(network, scheme)),
+  });
+  if (secret.startsWith('0x')) {
+    return on(BASE_NETWORK, USDC_BASE, new ExactEvmScheme(privateKeyToAccount(secret as Hex)));
+  }
+  if (/^S[A-Z2-7]{55}$/.test(secret)) {
+    return on('stellar:testnet', USDC_TESTNET, new ExactStellarScheme(createEd25519Signer(secret, 'stellar:testnet')));
+  }
+  const signer = await createKeyPairSignerFromBytes(getBase58Encoder().encode(secret));
+  return on(SOLANA_NETWORK, USDC_SOLANA, new ExactSvmScheme(signer));
 }

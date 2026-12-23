@@ -48,6 +48,16 @@ if [ -f deployments/base-sepolia.json ] && [ -n "$BASE_SETTLER_SK" ]; then
 else
   unset BASE_SETTLER_SK
 fi
+STELLAR_USDC_ESCROW="$(node -p "require('./deployments/testnet.json')['usdc-escrow']?.contract_id ?? ''")"
+[ -n "$STELLAR_USDC_ESCROW" ] && export STELLAR_USDC_ESCROW || unset STELLAR_USDC_ESCROW
+# The key that pays for settlements on Solana is made here on first use. It needs a little
+# devnet SOL, and a USDC account to be paid in: scripts/deploy-solana-escrow.sh sees to both.
+if [ -f deployments/solana-devnet.json ]; then
+  [ -f "$RUN/solana-settler.key" ] || (umask 077 && openssl rand -hex 32 >"$RUN/solana-settler.key")
+  SOLANA_ESCROW="$(node -p "require('./deployments/solana-devnet.json').escrow.program_id")"
+  SOLANA_SETTLER_SK="$(cat "$RUN/solana-settler.key")"
+  export SOLANA_ESCROW SOLANA_SETTLER_SK
+fi
 PORT=8787
 TRY_SAMPLES=1
 export TRY_SAMPLES

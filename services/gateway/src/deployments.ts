@@ -39,7 +39,8 @@ export const readLiveRun = (path = LIVE_RUN): LiveRun | undefined =>
 export function loadDeployments() {
   const d = read('testnet.json');
   const base = existsSync(file('base-sepolia.json')) ? read('base-sepolia.json') : undefined;
-  const names = ['registry', 'case-manager', 'groth16-verifier', 'payout-pool', 'stellar-escrow'];
+  const solana = existsSync(file('solana-devnet.json')) ? read('solana-devnet.json') : undefined;
+  const names = ['registry', 'case-manager', 'groth16-verifier', 'payout-pool', 'stellar-escrow', 'usdc-escrow'].filter((n) => d[n] !== undefined);
   const node = (n: Record<string, string>, retired: boolean) => ({
     name: n['name'],
     address: n['address'],
@@ -73,6 +74,7 @@ export function loadDeployments() {
                   }),
             },
           }),
+      ...(solana === undefined ? {} : { solana: { escrow: solana['escrow'].program_id as string } }),
       evaluators: [
         ...d['evaluator_nodes'].nodes.map((n: Record<string, string>) => node(n, false)),
         ...d['evaluator_nodes'].retired.map((n: Record<string, string>) => node(n, true)),

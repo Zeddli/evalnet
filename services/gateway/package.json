@@ -30,6 +30,7 @@
     "@x402/evm": "2.34.0",
     "@x402/express": "2.34.0",
     "@x402/stellar": "2.34.0",
+    "@x402/svm": "2.34.0",
     "canonicalize": "^5.1.0",
     "express": "5.3.0",
     "tweetnacl": "1.0.3",

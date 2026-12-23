@@ -322,18 +322,37 @@ The `402` for a Base job offers a second way to pay: USDC on Base Sepolia (netwo
 
 **Sellers on Solana.** The client names the seller's Solana address in the job's `description`, exactly once. The seller then signs its delivery on Solana devnet: a transaction with one SPL Memo instruction (program `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`) whose text is `evalnet-delivery:base-sepolia:<contract>:<job_id>:<deliverable_hash>`. `job_ref.delivery_tx` is its signature (base58). The gateway requires that the transaction is finalized, succeeded, was signed by the named address and carries exactly this memo. The escrow stays on Base, so the seller also needs a Base account, which submits there and receives the payout. No verdict is checked on Solana.
 
-**Sellers paid on another chain (CCTP).** The escrow pays the job's `provider` on Base. A seller who wants its money elsewhere uses a **seller account** as the provider: a contract made by our `SellerAccounts` factory, from an operator key and a destination `{domain, mintRecipient, destinationCaller, maxFee, hookData}` that can never change. The operator takes and delivers jobs. `forward()`, which anyone may call, burns all the account holds through Circle's CCTP V2 for that destination.
+**Buyers on Stellar and Solana.** Two more escrows hold Circle's USDC on the buyer's chain and pay a seller on any of the three. In both, `job_ref = {chain, contract, job_id}`:
+
+| `chain` | `contract` | Budget | Verdict |
+|---|---|---|---|
+| `stellar-testnet` | our `UsdcEscrow` | 7 decimals | `settle` reads it from `CaseManager`; no signature is involved |
+| `solana-devnet` | our escrow program | 6 decimals | `settle` needs the IF-1 ed25519 signature of the key the job names |
+
+The job itself stores both hashes, the tier and the payout, so there is nothing else to send. Before asking for payment the gateway checks that the job is submitted, that both hashes and the tier are those of the request, that the deadline leaves time (as on Base) and, on Solana, that the job names our key and holds Circle's USDC. The payout can never change once the job exists.
+
+- `UsdcEscrow` (Soroban): `create_job(client, provider, payout, budget, expires_at, spec_hash, tier) -> u64` takes the money; `submit(job_id, deliverable_hash)` by the provider; `settle(job_id, case_id)` by anyone, if that case is about this contract, job, hashes and tier; `forward(job_id)` by anyone; `forward_with_max_fee(job_id, max_fee)` by the provider; `refund(job_id)` by anyone from `expires_at` on, and only to the client; `get_job(job_id)`. `payout` is `Stellar(Address)` or `Cctp(Destination)`.
+- Solana program (Anchor): `create_job(NewJob)`, `submit(deliverable_hash)`, `settle(Verdict)`, `forward(max_fee?)`, `refund()`, with the same meaning. Job account: PDA `["job", id as u64 LE]`; its money: PDA `["vault", job]`. The instruction right before `settle` must be an Ed25519 check of the signature over the IF-1 digest, which the program rebuilds from its own job and the verdict.
+
+In both, a PASS for a seller on another chain leaves the money in the escrow until `forward` sends it through CCTP, and it can no longer be refunded. `provider` is the seller's key on the buyer's chain: it delivers, and cannot redirect the money. FAIL and INCONCLUSIVE refund the client.
+
+The `402` for a Solana job also offers USDC on Solana devnet (network `solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1`, 6 decimals), to the gateway's account there. If that facilitator is down, only Stellar is offered.
+
+**Sellers paid on another chain (CCTP).** On Base, the escrow pays the job's `provider`. A seller who wants its money elsewhere uses a **seller account** as the provider: a contract made by our `SellerAccounts` factory, from an operator key and a destination `{domain, mintRecipient, destinationCaller, maxFee, hookData}` that can never change. The operator takes and delivers jobs. `forward()`, which anyone may call, burns all the account holds through Circle's CCTP V2 for that destination.
+
+The two other escrows keep the same `Destination` in the job itself. Destinations are the same whatever the buyer's chain:
 
 | Paid on | Domain | `mintRecipient` | `destinationCaller` | `hookData` |
 |---|---|---|---|---|
 | Solana devnet | 5 | the seller's USDC token account | none | `cctp-forward`, version 0, asking Circle to create that token account and mint |
 | Stellar testnet | 27 | Circle's `CctpForwarder` | the same | the seller's address as text, in the `CctpForwarder` format |
+| Base Sepolia | 6 | the seller's address | none | `cctp-forward`, version 0, asking Circle to mint |
 
-These jobs use a second commerce contract, whose payment token is Circle's USDC. Both contracts are accepted in `job_ref.contract`. If such a job names a seller on Solana, its provider must be a seller account that pays that same address, or the request gets a 400.
+On Base these jobs use a second commerce contract, whose payment token is Circle's USDC. Both contracts are accepted in `job_ref.contract`. If such a job names a seller on Solana, its provider must be a seller account that pays that same address, or the request gets a 400.
 
-After a PASS is settled the gateway calls `forward()`, waits for Circle's attestation and, for Stellar, submits the mint itself; Circle mints on Solana. `GET /v1/evaluations/:case_id` then adds `payout: {state: "pending" | "burned" | "delivered" | "failed", chain, burn_tx?, mint_tx?}`. The seller receives the budget less CCTP's fee, at most `maxFee`. If the gateway is down, anyone can do these steps.
+After a PASS is settled the gateway calls `forward`, waits for Circle's attestation and, for Stellar, submits the mint itself; Circle mints on Solana and Base. `GET /v1/evaluations/:case_id` then adds `payout: {state: "pending" | "burned" | "delivered" | "failed", chain, burn_tx?, mint_tx?}`; `chain` is where the seller is paid, and `burn_tx` is on the buyer's chain. The seller receives the budget less CCTP's fee, at most `maxFee`. If the gateway is down, anyone can do these steps.
 
-One evaluation is ever sold per Base job, whoever pays. Once the verdict is signed the gateway calls `EvalNetEvaluator.settle` (up to 6 attempts with backoff), and `GET /v1/evaluations/:case_id` adds `settlement: {state: "pending"|"settled"|"failed", tx_hash?}`. Anyone holding the attestation can also call `settle` themselves.
+One evaluation is ever sold per job, whoever pays. Once the verdict is signed the gateway settles the job on the buyer's chain, on Base through `EvalNetEvaluator.settle` (up to 6 attempts with backoff), and `GET /v1/evaluations/:case_id` adds `settlement: {state: "pending"|"settled"|"failed", tx_hash?}`. Anyone holding the attestation can also call `settle` themselves.
 
 **Stellar escrow jobs.** `StellarEscrow` opens and pays the case itself, with no gateway involved. One of the parties then uploads the brief and the deliverable to `POST /v1/cases/:case_id/content`, so that the gateway can encrypt them for the committee. The gateway accepts them only if both hashes match the on-chain case and the case is still `Seeding`. The uploader must reveal its salt **after** the upload is accepted, because the committee's keys are made when both salts are out.
 

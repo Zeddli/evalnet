@@ -18,9 +18,10 @@ Node 22.12+ and pnpm 10. Serves http://localhost:8080 (`PORT` changes it) from t
 | TypeScript | `pnpm typecheck && pnpm lint && pnpm test` | |
 | Contracts | `cargo test --workspace` | Rust, target `wasm32v1-none`; run `pnpm -C packages/zk build` first for the real-proof tests |
 | Solidity | `cd adapters/base && forge test` | Foundry 1.11 |
+| Solana program | `cd adapters/solana && cargo build-sbf --arch v3 --tools-version v1.57 && cargo test` | Solana CLI 3 or later. Not in CI |
 | Base settlement | `pnpm --filter @evalnet/gateway test:base` | anvil, and `forge build` in `adapters/base` |
 
-CI runs all of these, for the parts a change touches.
+CI runs the others, for the parts a change touches.
 
 ## Run the network on testnet
 
@@ -44,17 +45,24 @@ EVALNET_WALLET_SECRET=$(stellar keys secret evalnet-buyer) pnpm -C services/gate
    start the nodes with `FAULTY_NODE=<x> scripts/run-nodes.sh` (node x then casts the opposite of what it judged) and add
    `--faulty-judge` to the command. Do not publish which node it was: that would tie its account to its ballots.
 
-For one job across three chains, shown in the terminal (buyer and escrow on Base, seller paid on Solana, judges on Stellar):
+For one job across chains, shown in the terminal:
 
 ```bash
-pnpm -C services/gateway cross-chain
+pnpm -C services/gateway cross-chain --buyer=base --seller=solana
 ```
 
-`--check` only shows both agents' accounts and what they lack: the buyer (`BASE_DEPLOYER_SK`) needs Base Sepolia ETH and
-1.5 USDC per run (1 for the seller, 0.5 for EvalNet), the seller (key made on first use in `.run/`) a little devnet SOL. `--seller=stellar` pays a seller on Stellar instead. `--bad` delivers work that does not
+Both sides take `base`, `stellar` or `solana`; these two are the defaults. The money waits in an escrow on the buyer's chain.
+
+`--check` only shows both agents' accounts and what they lack: a buyer needs
+1.5 USDC per run (1 for the seller, 0.5 for EvalNet) and gas on its chain. Its key is `BASE_DEPLOYER_SK` on Base, the Stellar CLI
+identity `evalnet-buyer`, or `.run/solana-buyer.key`. Sellers' keys are made on first use in `.run/`; the one on Solana needs a
+little devnet SOL, and Stellar funds its own from friendbot. `--bad` delivers work that does not
 fit the brief, `--work="<text>"` delivers your own.
 
 A case takes about three to ten minutes, depending on the models.
+
+A free OpenRouter key answers 50 requests a day, shared by every node that uses it, and starts again at 00:00 UTC. A case takes one
+request per judge for each criterion a model must check. Once they are used up, judges vote "reject" without having read the work.
 
 ### Environment variables
 
@@ -66,6 +74,7 @@ A case takes about three to ten minutes, depending on the models.
 | `X402_FACILITATOR_URL` | Payment checks and settlement |
 | `PINATA_JWT`, `IPFS_GATEWAY_URL` | Storage of encrypted content |
 | `BASE_SETTLER_SK`, `BASE_DEPLOYER_SK` | Optional: settling on Base Sepolia, and deploying there |
+| `STELLAR_USDC_ESCROW`, `SOLANA_ESCROW`, `SOLANA_SETTLER_SK` | Set by `scripts/run-gateway.sh`: the escrows for buyers on Stellar and Solana, and the key that pays for settlements on Solana |
 | `SOLANA_RPC_URL`, `BASE_X402_FACILITATOR_URL` | Optional: other servers for checking Solana deliveries and settling payments on Base |
 | `OPENROUTER_API_KEY` or another model key | The evaluators' models |
 

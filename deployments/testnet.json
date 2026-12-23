@@ -472,5 +472,44 @@
   "attestation_keys": {
     "ed25519_pk": "0xb9d7cbd29b720670427be5791081774362ce6ca9f78bb628574952f4c9e0576a",
     "secp256k1_addr": "0x8026f403a3224dd4783aaab2cf0608241f9aa0aa"
-  }
+  },
+  "usdc-escrow": {
+    "contract_id": "CDWBAGXVXV6JERYZR2ME6N2ZIZV6YKNQFEIPTRBNQI6LFMNZ6HDQSC7V",
+    "wasm": "target/wasm32v1-none/release/evalnet_usdc_escrow.wasm",
+    "wasm_hash": "52f05c7cc1adc028e8b7485edb293328ff94c66eb11253379005513eff6b6234",
+    "deploy_tx_hash": "aa1f1a572107e03d264603cc6afe01e0e855624e4cdf0ab55921acc8f6c232f4",
+    "case_manager": "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX",
+    "usdc": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "token_messenger": "CDNG7HXAPBWICI2E3AUBP3YZWZELJLYSB6F5CC7WLDTLTHVM74SLRTHP"
+  },
+  "usdc_escrow_jobs": [
+    {
+      "job_id": "1",
+      "case_id": "6384334",
+      "result": "PASS 3-1",
+      "seller_chain": "base-sepolia",
+      "create_tx": "369c794e633a274cfa0cd3b1934125ff51e9d099cac10af6bff99f6cd90fa2f2",
+      "submit_tx": "d2a9ea3a37629447ca485c15c44cf3b9a626a014ab28a8bb1d78a95ab33ed605",
+      "stellar_open_tx": "3b820e8947bb777d07dc0a4be8b64cbcec913a1a05a4c4db21fc162f0de68717",
+      "stellar_finalize_tx": "2382339b943b208a922e76f9b559d1655a7285a91addd95c6bbb02b34f3107a0",
+      "settle_tx": "da957075a9eab9a490986fc5055f5c0889beddf7017c2f531a98c9a6d3500336",
+      "cctp_burn_tx": "91757383e5e548d0a9a12cb1460958f411ed6ab1c60219445d0de585e41e0d62",
+      "mint_tx": "0x6963f5d3aab7fffa276da035c1f4c7c1a9c16c288e2ba65b1374a9d24b51c8fc",
+      "note": "1 USDC in escrow on Stellar; the seller received 0.9 USDC on Base through CCTP."
+    },
+    {
+      "job_id": "2",
+      "case_id": "6384337",
+      "result": "PASS 3-1",
+      "seller_chain": "solana-devnet",
+      "create_tx": "53114583519f695a60608252e70796667ad44d24bdd40ac693e4072fd638058d",
+      "submit_tx": "07d65d177af6d253cf8be127f78f915cd45962022048e43c75c08a5d047668e0",
+      "stellar_open_tx": "36fc3e325aec5057a0db9d2eea0562d57adba7a1330b95b6c976dc8ccb8cbfe9",
+      "stellar_finalize_tx": "760a2d7be6a248ff112d194d9865e73b5f9f34bd710ca8962d0ae56c888debdd",
+      "settle_tx": "18535faf69a6ec444d040b3fb04d06c047bbb7eb014c6c9abe261f1a7ebb34f8",
+      "cctp_burn_tx": "bde14ea519df9388ba22be42771642eb7b3e2a270c42b1f733c699908d4f4539",
+      "mint_tx": "4gkptYkgtPsgxN7WHihNeW1fMWffChFCiWNG9xSMFaA6bdeJwBsmJg897AiKC3yRW6t6TwTagum5xhK7uP3SQotN",
+      "note": "1 USDC in escrow on Stellar; the seller received 0.85 USDC on Solana through CCTP."
+    }
+  ]
 }

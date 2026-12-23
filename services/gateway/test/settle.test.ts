@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
-import { type BaseGateway, MAX_SETTLE_ATTEMPTS, settleJobs } from '../src/base.js';
+import { type JobLane, MAX_SETTLE_ATTEMPTS, settleJobs } from '../src/lanes.js';
 import { type CaseRecord, JsonStore } from '../src/store.js';
 
 let dir: string;
@@ -12,15 +12,16 @@ beforeEach(() => {
   new JsonStore(dir).putCase({
     case_id: '42',
     job_id: '7',
+    attestation: { job_ref: { chain: 'base-sepolia' } },
     settlement: { state: 'pending', attempts: 0, next_at: 0 },
   } as unknown as CaseRecord);
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 /** One pass on a freshly loaded store, as after a restart. */
-async function pass(now: number, settle: BaseGateway['settle'], payoutOf: BaseGateway['payoutOf'] = async () => undefined) {
+async function pass(now: number, settle: JobLane['settle'], payoutOf: JobLane['payoutOf'] = async () => undefined) {
   const store = new JsonStore(dir);
-  await settleJobs({ store, base: { checkJob: async () => {}, settle, payoutOf, forward: async () => '0x', forwarded: async () => true }, log: () => {}, now: () => now });
+  await settleJobs({ store, lanes: { 'base-sepolia': { checkJob: async () => {}, settle, payoutOf, forward: async () => '0x', forwarded: async () => true } }, log: () => {}, now: () => now });
   return store.getCase('42')!.settlement!;
 }
 

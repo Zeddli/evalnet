@@ -12,6 +12,7 @@ import {
 } from '@x402/core/server';
 import { ExactEvmScheme } from '@x402/evm/exact/server';
 import { ExactStellarScheme } from '@x402/stellar/exact/server';
+import { ExactSvmScheme } from '@x402/svm/exact/server';
 import { ExpressAdapter, x402HTTPResourceServer, x402ResourceServer } from '@x402/express';
 import {
   contentSchema,
@@ -23,17 +24,19 @@ import {
   type EvaluationRequest,
   BASE_NETWORK,
   USDC_BASE,
-  feeOnBase,
+  feeIn6Decimals,
+  SOLANA_NETWORK,
 } from './tiers.js';
 import { Chain, publicKeys } from '@evalnet/attestation';
 import { buildEnvelope, deliverableHashOf, sealContent, specHashOf } from '@evalnet/evaluator';
 import { mountAttestations, VERIFY_BODY_LIMIT } from './attestations.js';
-import { JobRefused, type BaseGateway } from './base.js';
+import { USDC_SOLANA } from './cctp.js';
 import { explorerRouter, type ExplorerDeps, type VerifyDeps } from './explorer.js';
 import type { CaseHistory } from './history.js';
+import { CHAIN_NAMES, isJobChain, type JobChain, type JobLanes, JobRefused, txUrl } from './lanes.js';
 import { SAMPLES, sampleList, type SampleName, type TrialRunner } from './trial.js';
 import { acceptContent, ContentRefused } from './content.js';
-import { JsonStore, type PendingOpenRecord, type PayoutState } from './store.js';
+import { type CaseRecord, JsonStore, type PendingOpenRecord, type PayoutState } from './store.js';
 import { pinFile, pinJson } from './pinata.js';
 import { RevealScheduler } from './revealer.js';
 import type { CaseSubmitter } from './stellar.js';
@@ -77,10 +80,10 @@ export interface GatewayDeps {
   facilitator?: HTTPFacilitatorClient;
   /** Sync facilitator /supported at startup? Default true; tests pass false. */
   syncFacilitator?: boolean;
-  /** Base Sepolia lane; absent = evaluations of Base jobs are refused. */
-  base?: BaseGateway;
-  /** Lets Base jobs be paid for in USDC on Base; absent = Stellar only. */
-  basePayments?: { payTo: string; facilitator: HTTPFacilitatorClient };
+  /** Chains with an escrow; evaluations of jobs on any other are refused. */
+  lanes?: JobLanes;
+  /** Lets a lane's jobs be paid for in USDC on their own chain; absent = Stellar only. */
+  payments?: Partial<Record<'base-sepolia' | 'solana-devnet', { payTo: string; facilitator: HTTPFacilitatorClient }>>;
   /** Dashboard, case histories and on-chain checks of attestations. */
   explorer?: Omit<ExplorerDeps, 'live'> & Pick<VerifyDeps, 'caseManagers' | 'readCase'>;
   /** Sample jobs of the "Try a case" page; absent = off. */
@@ -191,39 +194,54 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
     new x402ResourceServer(facilitator).register('stellar:testnet', new ExactStellarScheme()),
     [onStellar],
   );
-  // Separate, so that an outage of the Base facilitator cannot stop the rest.
-  const { basePayments } = deps;
-  const eitherPayments =
-    basePayments &&
-    paymentServer(
-      new x402ResourceServer([facilitator, basePayments.facilitator])
-        .register('stellar:testnet', new ExactStellarScheme())
-        .register(BASE_NETWORK, new ExactEvmScheme()),
-      [
-        onStellar,
-        {
-          ...onStellar,
-          price: ((context: { adapter: unknown }) => ({
-            asset: USDC_BASE,
-            amount: feeOnBase(tierOf(context)),
-            // EIP-712 domain of the token, which the payer signs for.
-            extra: { name: 'USDC', version: '2' },
-          })) as unknown as string,
-          network: BASE_NETWORK,
-          payTo: basePayments.payTo,
-        },
-      ],
+  // Separate, so that an outage of another chain's facilitator cannot stop the rest.
+  const own = <C extends 'base-sepolia' | 'solana-devnet'>(
+    chain: C,
+    network: `${string}:${string}`,
+    scheme: Parameters<x402ResourceServer['register']>[1],
+    asset: string,
+    extra?: Record<string, string>,
+  ) => {
+    const pay = deps.payments?.[chain];
+    return (
+      pay &&
+      paymentServer(
+        new x402ResourceServer([facilitator, pay.facilitator])
+          .register('stellar:testnet', new ExactStellarScheme())
+          .register(network, scheme),
+        [
+          onStellar,
+          {
+            ...onStellar,
+            price: ((context: { adapter: unknown }) => ({
+              asset,
+              amount: feeIn6Decimals(tierOf(context)),
+              ...(extra === undefined ? {} : { extra }),
+            })) as unknown as string,
+            network,
+            payTo: pay.payTo,
+          },
+        ],
+      )
     );
+  };
+  const ownPayments: Partial<Record<string, ReturnType<typeof paymentServer>>> = {
+    // The extra is the EIP-712 domain of the token, which the payer signs for.
+    'base-sepolia': own('base-sepolia', BASE_NETWORK, new ExactEvmScheme(), USDC_BASE, { name: 'USDC', version: '2' }),
+    'solana-devnet': own('solana-devnet', SOLANA_NETWORK, new ExactSvmScheme(), USDC_SOLANA),
+  };
 
-  /** Base jobs can also be paid for on Base. */
+  /** Jobs on Base and Solana can also be paid for there. */
   async function paymentsFor(parsed: ParsedEvaluation) {
     const sync = deps.syncFacilitator ?? true;
-    if (eitherPayments && parsed.job_ref?.chain === 'base-sepolia') {
+    const chain = parsed.job_ref?.chain ?? 'web2';
+    const either = ownPayments[chain];
+    if (either !== undefined) {
       try {
-        if (sync) await eitherPayments.init();
-        return eitherPayments.server;
+        if (sync) await either.init();
+        return either.server;
       } catch (e) {
-        console.warn(`payments on Base are unavailable: ${(e as Error).message}`);
+        console.warn(`payments on ${chain} are unavailable: ${(e as Error).message}`);
       }
     }
     if (sync) await stellarPayments.init();
@@ -450,7 +468,8 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
       }
     }
 
-    if (parsed.job_ref?.chain === 'base-sepolia') await checkBaseJob(parsed, parsed.job_ref);
+    const ref = parsed.job_ref;
+    if (isJobChain(ref?.chain)) await checkJob(parsed, ref as EscrowJobRef);
 
     // 2. Payment: verify, then settle. No side effects before settlement
     //    succeeds (audit: settle-before-side-effects).
@@ -521,25 +540,26 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
     }
   }
 
-  /** A Base job is checked on-chain before anyone pays for its evaluation. */
-  async function checkBaseJob(parsed: ParsedEvaluation, ref: BaseJobRef): Promise<void> {
-    if (deps.base === undefined) {
-      throw new ApiError('bad_request', 'this gateway does not evaluate Base jobs');
+  /** An escrow job is checked on its chain before anyone pays for its evaluation. */
+  async function checkJob(parsed: ParsedEvaluation, ref: EscrowJobRef): Promise<void> {
+    const lane = deps.lanes?.[ref.chain];
+    const name = CHAIN_NAMES[ref.chain];
+    if (lane === undefined) {
+      throw new ApiError('bad_request', `this gateway does not evaluate ${name} jobs`);
     }
     try {
-      await deps.base.checkJob({
+      await lane.checkJob({
         contract: ref.contract,
         jobId: ref.job_id,
-        submitTx: ref.submit_tx,
-        deliveryTx: ref.delivery_tx,
+        ...(ref.chain === 'base-sepolia' ? { submitTx: ref.submit_tx, deliveryTx: ref.delivery_tx } : {}),
         specHash: specHashOf(parsed.brief),
         deliverableHash: deliverableHashOf(Buffer.from(parsed.deliverable.bytes_b64, 'base64')),
         tier: parsed.tier ?? DEFAULT_TIER,
       });
     } catch (e) {
       if (e instanceof JobRefused) throw new ApiError('bad_request', e.message);
-      console.error(`Base job check failed: ${(e as Error).message}`);
-      throw new ApiError('upstream_unavailable', 'could not read the job from Base', 502);
+      console.error(`${name} job check failed: ${(e as Error).message}`);
+      throw new ApiError('upstream_unavailable', `could not read the job from ${name}`, 502);
     }
   }
 
@@ -582,17 +602,17 @@ export interface EvaluationOutcome {
 }
 
 export type ParsedEvaluation = EvaluationRequest;
-type BaseJobRef = Extract<NonNullable<EvaluationRequest['job_ref']>, { chain: 'base-sepolia' }>;
+type EscrowJobRef = Extract<NonNullable<EvaluationRequest['job_ref']>, { chain: JobChain }>;
 
 /**
- * The id a request is remembered by. A Base job has exactly one, whoever pays:
+ * The id a request is remembered by. An escrow job has exactly one, whoever pays:
  * otherwise a provider could buy evaluations of the same work until one
  * passes. The slashes keep it apart from any client-chosen job_id.
  */
 export function requestKey(parsed: ParsedEvaluation): string | undefined {
   const ref = parsed.job_ref;
-  if (ref?.chain !== 'base-sepolia') return ref?.job_id;
-  return `${ref.chain}/${ref.contract}/${ref.job_id}`;
+  if (!isJobChain(ref?.chain)) return ref?.job_id;
+  return `${ref!.chain}/${ref!.contract}/${ref!.job_id}`;
 }
 
 /**
@@ -655,17 +675,13 @@ function mountTrials(app: Express, trials: TrialRunner): void {
   });
 }
 
+const escrowChain = (rec: CaseRecord): JobChain => rec.attestation!.job_ref.chain as JobChain;
+
 function payoutLinks(p: PayoutState | undefined): { label: string; url: string }[] {
   if (p?.state !== 'delivered') return [];
-  const onSolana = p.chain === 'solana-devnet';
   return [
-    { label: 'USDC sent through CCTP', url: `https://sepolia.basescan.org/tx/${p.burn_tx}` },
-    {
-      label: `Seller paid on ${onSolana ? 'Solana' : 'Stellar'}`,
-      url: onSolana
-        ? `https://explorer.solana.com/tx/${p.mint_tx}?cluster=devnet`
-        : `https://stellar.expert/explorer/testnet/tx/${p.mint_tx}`,
-    },
+    { label: 'USDC sent through CCTP', url: txUrl(p.from ?? 'base-sepolia', p.burn_tx!) },
+    { label: `Seller paid on ${CHAIN_NAMES[p.chain]}`, url: txUrl(p.chain, p.mint_tx!) },
   ];
 }
 
@@ -680,8 +696,8 @@ function publicExtras(store: JsonStore, c: CaseHistory): Partial<CaseHistory> {
       : {
           links: [
             {
-              label: 'Settlement on Base',
-              url: `https://sepolia.basescan.org/tx/${rec.settlement.tx_hash}`,
+              label: `Settlement on ${CHAIN_NAMES[escrowChain(rec)]}`,
+              url: txUrl(escrowChain(rec), rec.settlement.tx_hash),
             },
             ...payoutLinks(rec.payout),
           ],
@@ -842,8 +858,8 @@ function buildPendingRecord(
     payer: payment.payer,
     amount: payment.amount ?? TIERS[tierName].feeBaseUnits,
     transaction: payment.transaction,
-    ...(parsed.job_ref?.chain === 'base-sepolia'
-      ? { chain: Chain['base-sepolia'], origin: parsed.job_ref.contract, job_id: parsed.job_ref.job_id }
+    ...(isJobChain(parsed.job_ref?.chain)
+      ? { chain: Chain[parsed.job_ref!.chain as JobChain], origin: parsed.job_ref!.contract!, job_id: parsed.job_ref!.job_id }
       : { origin, job_id: requestId }),
     tier: tierName,
     spec_hash: sealed.spec_hash,

@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { TrialRunner } from '../src/trial.js';
 import { buildGatewayApp, processEvaluation, type GatewayDeps, type EvaluationOutcome, type OpenedOutcomeBody } from '../src/app.js';
 import { signAttestation } from '@evalnet/attestation';
-import { JobRefused, type BaseGateway } from '../src/base.js';
+import { type JobLane, JobRefused } from '../src/lanes.js';
 import { JsonStore } from '../src/store.js';
 import type { ChainCase } from '../src/verdicts.js';
 import { RevealScheduler } from '../src/revealer.js';
@@ -59,7 +59,7 @@ const fakeSubmitter = {
 };
 let lastOpenArgs: Record<string, unknown> | undefined;
 
-const baseWith = (checkJob: BaseGateway['checkJob']): BaseGateway => ({
+const baseWith = (checkJob: JobLane['checkJob']): JobLane => ({
   checkJob,
   settle: async () => null,
   payoutOf: async () => undefined,
@@ -485,8 +485,8 @@ describe('Base jobs', () => {
     ...validBody(),
     job_ref: { chain: 'base-sepolia', contract, job_id: '7', submit_tx: '0x' + '1'.repeat(64) },
   });
-  const withBase = (checkJob: BaseGateway['checkJob']) =>
-    buildGatewayApp({ ...deps, base: baseWith(checkJob) });
+  const withBase = (checkJob: JobLane['checkJob']) =>
+    buildGatewayApp({ ...deps, lanes: { 'base-sepolia': baseWith(checkJob) } });
 
   it('are checked before payment, opened under their own reference, and sold once', async () => {
     const checked: unknown[] = [];
@@ -543,8 +543,8 @@ describe('Base jobs', () => {
       } as unknown as HTTPFacilitatorClient;
       const app = buildGatewayApp({
         ...deps,
-        base: baseWith(async () => {}),
-        basePayments: { payTo: payee, facilitator },
+        lanes: { 'base-sepolia': baseWith(async () => {}) },
+        payments: { 'base-sepolia': { payTo: payee, facilitator } },
       });
       return { app, settled };
     };

@@ -46,8 +46,17 @@ export const USDC_TESTNET = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMX
 export const BASE_NETWORK = 'eip155:84532';
 /** Circle's USDC on Base Sepolia. */
 export const USDC_BASE = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
-/** A tier's fee on Base, where USDC has 6 decimals instead of 7. */
-export const feeOnBase = (tier: TierName): string => (BigInt(TIERS[tier].feeBaseUnits) / 10n).toString();
+/** x402 on Solana devnet, offered for Solana jobs. */
+export const SOLANA_NETWORK = 'solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1';
+/** A tier's fee on Base and Solana, where USDC has 6 decimals instead of 7. */
+export const feeIn6Decimals = (tier: TierName): string => (BigInt(TIERS[tier].feeBaseUnits) / 10n).toString();
+
+/** A u64 in decimal. */
+const jobNumber = z
+  .string()
+  .regex(/^(0|[1-9][0-9]{0,19})$/, 'decimal job id expected')
+  // Runs even when the pattern failed, and BigInt would throw on that.
+  .refine((v) => !/^\d+$/.test(v) || BigInt(v) < 2n ** 64n, 'job id is too large');
 
 /** IF-6 request body for POST /v1/evaluations. Brief schema comes from @evalnet/evaluator (IF-5). */
 export const evaluationRequestSchema = z
@@ -72,6 +81,20 @@ export const evaluationRequestSchema = z
           submit_tx: z.string().regex(/^0x[0-9a-f]{64}$/),
           /** Solana transaction that signs the delivery, when the seller works from there. */
           delivery_tx: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,88}$/, 'base58 signature expected').optional(),
+        })
+        .strict(),
+      z
+        .object({
+          chain: z.literal('stellar-testnet'),
+          contract: z.string().regex(/^C[A-Z2-7]{55}$/, 'C… address expected'),
+          job_id: jobNumber,
+        })
+        .strict(),
+      z
+        .object({
+          chain: z.literal('solana-devnet'),
+          contract: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{32,44}$/, 'program address expected'),
+          job_id: jobNumber,
         })
         .strict(),
       z

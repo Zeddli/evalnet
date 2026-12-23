@@ -1,30 +1,32 @@
 /**
- * Paying sellers on another chain (IF-6): USDC leaves Base through Circle's
- * CCTP V2. A seller account burns it there for a fixed destination; Circle
- * attests the burn, and the USDC is minted on the seller's chain.
+ * Paying sellers on another chain (IF-6), through Circle's CCTP V2. The escrow
+ * side burns USDC for a destination fixed in advance; Circle attests the burn,
+ * and the USDC is minted on the seller's chain.
  */
 import { address, getAddressEncoder, getProgramDerivedAddress } from '@solana/kit';
 import { StrKey } from '@stellar/stellar-sdk';
-import { concat, type Hex, pad, stringToHex, toHex } from 'viem';
+import { concat, type Hex, isAddress, pad, stringToHex, toHex } from 'viem';
 import { z } from 'zod';
-import type { BaseGateway } from './base.js';
+import { CHAIN_NAMES, type JobChain, type JobLanes, reasonOf } from './lanes.js';
 import type { JsonStore, PayoutState } from './store.js';
 import type { BeforeSend, SubmitResult, TransactionLookup } from './stellar.js';
 
 export const IRIS = 'https://iris-api-sandbox.circle.com';
-export const BASE_DOMAIN = 6;
 /** Circle's TokenMessengerV2 on Base Sepolia. */
 export const TOKEN_MESSENGER_BASE = '0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA';
 /** Circle's CctpForwarder on Stellar testnet: mints, then passes the USDC on. */
 export const CCTP_FORWARDER = 'CA66Q2WFBND6V4UEB7RD4SAXSVIWMD6RA4X3U32ELVFGXV5PJK4T4VSZ';
-const USDC_SOLANA = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU');
+/** Circle's USDC on Solana devnet. */
+export const USDC_SOLANA = address('4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU');
 const TOKEN_PROGRAM = address('TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA');
 const ATA_PROGRAM = address('ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL');
 
-export type PayoutChain = 'solana-devnet' | 'stellar-testnet';
-export const PAYOUT_DOMAINS: Record<number, PayoutChain> = { 5: 'solana-devnet', 27: 'stellar-testnet' };
+const DOMAINS: Record<JobChain, number> = { 'solana-devnet': 5, 'base-sepolia': 6, 'stellar-testnet': 27 };
+export const PAYOUT_DOMAINS: Partial<Record<number, JobChain>> = Object.fromEntries(
+  Object.entries(DOMAINS).map(([chain, domain]) => [domain, chain as JobChain]),
+);
 
-/** `Destination` of SellerAccounts.sol. */
+/** Where CCTP pays; the fee limit counts 6 decimals. */
 export interface Destination {
   domain: number;
   mintRecipient: Hex;
@@ -59,6 +61,19 @@ export async function solanaDestination(wallet: string): Promise<Destination> {
       toHex(1, { size: 1 }),
       solanaBytes(wallet),
     ]),
+  };
+}
+
+/** Circle mints on Base. */
+export function baseDestination(account: string): Destination {
+  if (!isAddress(account)) throw new Error('0x address expected');
+  return {
+    domain: 6,
+    mintRecipient: pad(account, { size: 32 }),
+    destinationCaller: pad('0x', { size: 32 }),
+    maxFee: 100_000n,
+    // Version 0, and no further instructions.
+    hookData: stringToHex('cctp-forward', { size: 32 }),
   };
 }
 
@@ -121,7 +136,8 @@ export async function readBurn(
     ...(m.status === 'complete' && m.message && attestation.success
       ? { attested: { message: m.message as Hex, attestation: attestation.data as Hex } }
       : {}),
-    ...(m.forwardState === 'COMPLETE' && m.forwardTxHash ? { mintTx: m.forwardTxHash } : {}),
+    // CONFIRMED: minted, while COMPLETE waits for finality, which takes long on Base.
+    ...(/^(CONFIRMED|COMPLETE)$/.test(m.forwardState ?? '') && m.forwardTxHash ? { mintTx: m.forwardTxHash } : {}),
   };
 }
 
@@ -132,7 +148,7 @@ const GIVE_UP_MS = 2 * 60 * 60_000;
 
 export interface PayoutDeps {
   store: JsonStore;
-  base: Pick<BaseGateway, 'forward' | 'forwarded'>;
+  lanes: { [C in JobChain]?: Pick<NonNullable<JobLanes[C]>, 'forward' | 'forwarded'> };
   stellar: {
     mintAndForward(message: Hex, attestation: Hex, beforeSend: BeforeSend): Promise<SubmitResult>;
     lookupTransaction(hash: string): Promise<TransactionLookup>;
@@ -153,15 +169,12 @@ export async function advancePayouts(deps: PayoutDeps): Promise<void> {
     };
     try {
       await advance(deps, p, save, now());
-      if (p.state === 'delivered') deps.log(`case ${rec.case_id}: seller paid on ${p.chain} (tx ${p.mint_tx})`);
+      if (p.state === 'delivered') deps.log(`case ${rec.case_id}: seller paid on ${CHAIN_NAMES[p.chain]} (tx ${p.mint_tx})`);
     } catch (e) {
       const attempts = p.attempts + 1;
       const last = attempts >= MAX_PAYOUT_ATTEMPTS;
       save({ attempts, ...(last ? { state: 'failed' } : { next_at: now() + RETRY_BASE_MS * 2 ** attempts }) });
-      const reason = (e as { shortMessage?: string }).shortMessage ?? (e as Error).message;
-      deps.log(
-        `case ${rec.case_id}: payout attempt ${attempts}/${MAX_PAYOUT_ATTEMPTS} failed: ${reason.replace(/\s+/g, ' ')}`,
-      );
+      deps.log(`case ${rec.case_id}: payout attempt ${attempts}/${MAX_PAYOUT_ATTEMPTS} failed: ${reasonOf(e)}`);
     }
   }
 }
@@ -172,12 +185,16 @@ async function advance(
   save: (patch: Partial<PayoutState>) => void,
   now: number,
 ): Promise<void> {
+  // Payouts stored before there were other lanes came from Base.
+  const from = p.from ?? 'base-sepolia';
   if (p.state === 'pending') {
+    const lane = deps.lanes[from];
+    if (lane === undefined) throw new Error(`${CHAIN_NAMES[from]} is not configured`);
     // A burn that was sent but not seen through is looked up, never repeated.
-    if (p.burn_tx !== undefined && !(await deps.base.forwarded(p.burn_tx))) {
+    if (p.burn_tx !== undefined && !(await lane.forwarded(p.burn_tx, p.account))) {
       save({ burn_tx: undefined });
     }
-    const burn_tx = p.burn_tx ?? (await deps.base.forward(p.account, (tx) => save({ burn_tx: tx })));
+    const burn_tx = p.burn_tx ?? (await lane.forward(p.account, (tx) => save({ burn_tx: tx })));
     save({ state: 'burned', burn_tx, burned_at: now });
     return;
   }
@@ -188,8 +205,9 @@ async function advance(
     if (sent.status === 'NOT_FOUND' && now / 1000 <= (p.mint_max_time ?? 0) + 30) return;
     save({ mint_tx: undefined, mint_max_time: undefined });
   }
-  const burn = await (deps.readBurn ?? readBurn)(BASE_DOMAIN, p.burn_tx!);
-  if (p.chain === 'solana-devnet') {
+  const burn = await (deps.readBurn ?? readBurn)(DOMAINS[from], p.burn_tx!);
+  // Circle mints on Base and Solana, but not on Stellar.
+  if (p.chain !== 'stellar-testnet') {
     if (burn?.mintTx !== undefined) return save({ state: 'delivered', mint_tx: burn.mintTx });
   } else if (burn?.attested !== undefined) {
     const { message, attestation } = burn.attested;

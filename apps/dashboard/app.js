@@ -38,7 +38,7 @@ const when = (iso) =>
 const code = (s) => h('code', { title: s }, short(s));
 /** Links only to known explorers, so a stored value cannot name its own scheme. */
 const out = (url, ...text) =>
-  /^https:\/\/(stellar\.expert|sepolia\.basescan\.org)\//.test(url)
+  /^https:\/\/(stellar\.expert|sepolia\.basescan\.org|explorer\.solana\.com)\//.test(url)
     ? h('a', { href: url, rel: 'noreferrer', target: '_blank' }, ...text)
     : h('span', null, ...text);
 const tx = (hash, text) => out(`${EXPLORER}/tx/${hash}`, text);

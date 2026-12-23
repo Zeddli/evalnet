@@ -12,7 +12,8 @@ import type { Address } from 'viem';
 import { generatePrivateKey } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Actor, actor, deployLane, deployUsdcLane, sellerAccount, submitJob } from '../scripts/base-lib.js';
-import { type BaseGateway, createBaseGateway, JobRefused } from '../src/base.js';
+import { createBaseGateway } from '../src/base.js';
+import { type JobLane, JobRefused } from '../src/lanes.js';
 import { type Destination, solanaDestination, stellarDestination } from '../src/cctp.js';
 import { deliveryMemo, sellerTag } from '../src/solana.js';
 
@@ -31,7 +32,7 @@ let rpcUrl: string;
 let client: Actor;
 let provider: Actor;
 let lane: Awaited<ReturnType<typeof deployLane>>;
-let gateway: BaseGateway;
+let gateway: JobLane;
 
 beforeAll(async () => {
   const port = await new Promise<number>((resolve) => {
@@ -151,7 +152,7 @@ describe('settle', () => {
 });
 
 describe('checkJob', () => {
-  const refuses = async (req: Parameters<BaseGateway['checkJob']>[0], why: string, from = gateway) => {
+  const refuses = async (req: Parameters<JobLane['checkJob']>[0], why: string, from = gateway) => {
     const error = await from.checkJob(req).then(
       () => undefined,
       (e: unknown) => e,
@@ -233,7 +234,7 @@ describe('sellers paid on another chain', () => {
   const SELLER = '79CUEW45WYuZoDcb59266zXdc5scHaxUvxX1suRQaVYL';
   let usdcLane: Awaited<ReturnType<typeof deployUsdcLane>>;
   let messenger: Address;
-  let g: BaseGateway;
+  let g: JobLane;
 
   beforeAll(async () => {
     messenger = (await client.deploy('MockTokenMessenger')).address;
@@ -281,7 +282,7 @@ describe('sellers paid on another chain', () => {
     let sent = '';
     const tx = await g.forward(j.account!, (t) => (sent = t));
     expect(sent).toBe(tx);
-    expect(await g.forwarded(tx)).toBe(true);
+    expect(await g.forwarded(tx, j.account!)).toBe(true);
     expect((await balance(messenger)) - before).toBe(BUDGET);
     expect(await balance(j.account!)).toBe(0n);
 

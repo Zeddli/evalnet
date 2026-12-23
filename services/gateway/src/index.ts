@@ -1,13 +1,17 @@
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { hexToBytes } from '@evalnet/evaluator';
+import { publicKeys } from '@evalnet/attestation';
 import { rpc } from '@stellar/stellar-sdk';
 import { HTTPFacilitatorClient } from '@x402/core/server';
 import type { Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { advancePayouts } from './cctp.js';
 import { loadConfig, loadEnvFile } from './config.js';
-import { createBaseGateway, settleJobs } from './base.js';
+import { createBaseGateway } from './base.js';
+import { type JobLanes, settleJobs } from './lanes.js';
+import { createSolanaLane, solanaSender } from './solana-escrow.js';
+import { createStellarLane } from './stellar-escrow.js';
 import { loadDeployments, RECORDED_CASES } from './deployments.js';
 import { caseReader } from './explorer.js';
 import { loadHistory, readEvents, saveHistory } from './history.js';
@@ -77,6 +81,32 @@ const base =
       })
     : undefined;
 
+const keys = { ed25519Sk: config.RELAYER_ED25519_SK, secp256k1Sk: config.RELAYER_SECP256K1_SK };
+const solana =
+  config.SOLANA_ESCROW && config.SOLANA_SETTLER_SK
+    ? {
+        payTo: (await solanaSender(config.SOLANA_RPC_URL, hexToBytes(config.SOLANA_SETTLER_SK))).signer.address,
+        lane: await createSolanaLane({
+          rpcUrl: config.SOLANA_RPC_URL,
+          program: config.SOLANA_ESCROW,
+          settlerSk: config.SOLANA_SETTLER_SK,
+          evaluatorPk: publicKeys(keys).ed25519_pk,
+        }),
+      }
+    : undefined;
+const lanes: JobLanes = {
+  'base-sepolia': base,
+  'solana-devnet': solana?.lane,
+  'stellar-testnet': config.STELLAR_USDC_ESCROW
+    ? createStellarLane({
+        server: rpcServer,
+        passphrase: config.STELLAR_NETWORK_PASSPHRASE,
+        escrow: config.STELLAR_USDC_ESCROW,
+        submitter,
+      })
+    : undefined,
+};
+
 const chain = {
   server: rpcServer,
   passphrase: config.STELLAR_NETWORK_PASSPHRASE,
@@ -101,19 +131,20 @@ const trials = new TrialRunner(async (trial) => {
   }
 }, log);
 
+const x402Org = new HTTPFacilitatorClient({ url: config.BASE_X402_FACILITATOR_URL });
 const app = buildGatewayApp({
   config,
   store,
   submitter,
   scheduler,
-  base,
-  basePayments:
-    base && config.BASE_SETTLER_SK
-      ? {
-          payTo: privateKeyToAccount(config.BASE_SETTLER_SK as Hex).address,
-          facilitator: new HTTPFacilitatorClient({ url: config.BASE_X402_FACILITATOR_URL }),
-        }
-      : undefined,
+  lanes,
+  payments: {
+    'base-sepolia':
+      base && config.BASE_SETTLER_SK
+        ? { payTo: privateKeyToAccount(config.BASE_SETTLER_SK as Hex).address, facilitator: x402Org }
+        : undefined,
+    'solana-devnet': solana && { payTo: solana.payTo, facilitator: x402Org },
+  },
   readCase: (caseId) => readCase(chain, caseId),
   trials: config.TRY_SAMPLES === '1' ? trials : undefined,
   explorer: {
@@ -134,7 +165,8 @@ const server = app.listen(config.PORT, () => {
     pollVerdicts({
       ...chain,
       store,
-      keys: { ed25519Sk: config.RELAYER_ED25519_SK, secp256k1Sk: config.RELAYER_SECP256K1_SK },
+      keys,
+      usdcEscrow: config.STELLAR_USDC_ESCROW,
       log,
     }),
   );
@@ -142,13 +174,11 @@ const server = app.listen(config.PORT, () => {
     await readEvents(history, rpcServer, config.CASE_MANAGER_ID);
     saveHistory(HISTORY, history);
   });
-  if (base !== undefined) {
-    void every5s(async () => {
-      // One after the other: both send from the settler's account.
-      await settleJobs({ store, base, log });
-      await advancePayouts({ store, base, stellar: submitter, log });
-    });
-  }
+  void every5s(async () => {
+    // One after the other: both send from the settlers' accounts.
+    await settleJobs({ store, lanes, log });
+    await advancePayouts({ store, lanes, stellar: submitter, log });
+  });
   void every5s(() =>
     deliverWebhooks({ store, ed25519Seed: hexToBytes(config.RELAYER_ED25519_SK), log }),
   );

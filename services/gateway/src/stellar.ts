@@ -236,10 +236,12 @@ export class StellarSubmitter implements CaseSubmitter {
   /** Mints an attested CCTP transfer to Stellar and passes it to its recipient. */
   async mintAndForward(message: string, attestation: string, beforeSend?: BeforeSend): Promise<SubmitResult> {
     const bytes = (h: string) => nativeToScVal(Buffer.from(h.slice(2), 'hex'), { type: 'bytes' });
-    return this.submit(
-      [new Contract(CCTP_FORWARDER).call('mint_and_forward', bytes(message), bytes(attestation))],
-      beforeSend,
-    );
+    return this.invoke(CCTP_FORWARDER, 'mint_and_forward', [bytes(message), bytes(attestation)], beforeSend);
+  }
+
+  /** Any other contract call, signed by the gateway. */
+  invoke(contractId: string, fn: string, args: xdr.ScVal[], beforeSend?: BeforeSend): Promise<SubmitResult> {
+    return this.submit([new Contract(contractId).call(fn, ...args)], beforeSend);
   }
 
   /** IF-2 `reveal_seed` (party: 1 = buyer, 2 = gateway); no auth entry needed. */

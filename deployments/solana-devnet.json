@@ -1,0 +1,39 @@
+{
+  "network": "solana-devnet",
+  "live_jobs": [
+    {
+      "job_id": "14407654294254327068",
+      "case_id": "6384335",
+      "result": "PASS 3-1",
+      "seller_chain": "stellar-testnet",
+      "create_tx": "qdJjtjYUSgs2Wz7hB7ucTRfuw9osFniwzynkU9B9bFZRRdEgWnk1sB7dmEtgZu69LHewmrP1t5E4Wf6rWruyL5P",
+      "submit_tx": "2ppQ5A5TZrRwAcBUmdRqmXcrQ7v9yViiGuSTbyxVSFrzLdZ9TtnSgg4RqzJLnn7gjjs1LBis386WRMrTJw2apPq5",
+      "stellar_open_tx": "a4aaa6177ccc2beb7e2ab74fef415efd12db91f95d2feaa1a7aa41d35db4d370",
+      "stellar_finalize_tx": "1f2360c7ef249854a8c98af3bed3244eb601c3740af3f7a8a367fbd2a3090e47",
+      "settle_tx": "QJ1hG2d2NSdNoor6D3xzbjycBswZXnJV9DcL5TKat9NGEkfNeQNjC52C9TyDqbfZ9HNykWyJ1LfXJAAp5p7kFYS",
+      "cctp_burn_tx": "L9g44vsELdhCPnYTh75zMHRzz2fZkaYV5JBjL2Z5cD5YhiJcUsj2orub5rkLkJKQLwW9FQy5qDwPkU1tegFLz1G",
+      "mint_tx": "11b1a34afdf78ef33520905eb4b1d25c9dcb62a468df6c618d367f165845b1e5",
+      "note": "1 USDC in escrow on Solana; the seller received 0.9999 USDC on Stellar through CCTP."
+    },
+    {
+      "job_id": "5467337500052835255",
+      "case_id": "6384336",
+      "result": "PASS 3-1",
+      "seller_chain": "base-sepolia",
+      "create_tx": "512TZsmsYuBQ3qoLNUbLDrWxKC5X5NDi6LDuFhW7CGYWWdFtnDLBvgBPyamkHf9HZ6B4rtfTnJyoCj13gUPuK5sH",
+      "submit_tx": "GrAhBvByHkk84Gohn4KK5SJDFPbrAfjjppTL4i3mbH6ACgHrBYWpKgUq4AXnMKsXidwRgWvtkRTBqAPvGHtwqeE",
+      "stellar_open_tx": "847b84c6b965a2da406178a56c9cd54bbe24a11126eef205b931f157eb00c883",
+      "stellar_finalize_tx": "d3779b8febbbff2de74cf0f35599a516f8352a016538f2b908a24d1b816bcd5f",
+      "settle_tx": "5Skux3AjQKddz9hKtttPPxJrXzY4Sx2MTGs6BkRGzvc4EKE6z6KpjP94YpPgWmGTgGcbv5E96ndR3RjVh1nPQGkK",
+      "cctp_burn_tx": "24P8XRc5Dd6QkskJ2YLpHS1VnCf4JqSb7T9YVeNsU9UVcEUjhLF7na5cHaD8qaLSgm2ftwMbLwecPvL3LDLzAj4X",
+      "mint_tx": "0x176b4b9bda649e0103ed6d2101bd367ead472c9f2c4a97e7f87447184543dabe",
+      "note": "1 USDC in escrow on Solana; the seller received 0.9 USDC on Base through CCTP."
+    }
+  ],
+  "escrow": {
+    "program_id": "DgPopnqBGzWHk2ZhfPmBnf8Y7ZYorEzLwXXCaSR6kXJ5",
+    "program_sha256": "6a9249902298f1fdb40b476dbdfa957c09cade427449b1290e2f6c2eb1221adc",
+    "deploy_tx": "K1qn9qmjFjqQdjQinih5BFt8s6zVn2sCg75wpUf4gjC8GsBBu1cmZWM8toZeLjPNueq3dhWLiLikvqCD1w91cuT"
+  },
+  "usdc": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+}

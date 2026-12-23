@@ -2,6 +2,7 @@ import { mkdirSync, renameSync, statSync, writeFileSync, closeSync, openSync, fs
 import { dirname, join } from 'node:path';
 import type { Attestation } from '@evalnet/attestation';
 import type { Envelope } from '@evalnet/evaluator';
+import type { JobChain } from './lanes.js';
 import type { TransactionSubmission } from './stellar.js';
 
 /**
@@ -47,7 +48,7 @@ export interface CaseRecord {
   verdict_error?: string;
   attestation?: Attestation;
   webhook?: WebhookState;
-  /** Settlement of the Base job this case evaluates. */
+  /** Settlement of the escrow job this case evaluates. */
   settlement?: SettlementState;
   /** The seller's money on its way to another chain, once the job is settled. */
   payout?: PayoutState;
@@ -55,8 +56,11 @@ export interface CaseRecord {
 
 export interface PayoutState {
   state: 'pending' | 'burned' | 'delivered' | 'failed';
-  chain: 'solana-devnet' | 'stellar-testnet';
-  /** The seller account on Base that holds the money until it is burned. */
+  /** The seller's chain. */
+  chain: JobChain;
+  /** The escrow's chain; absent in records made when it was always Base. */
+  from?: JobChain;
+  /** What holds the money until it is burned: a seller account on Base, else the job's id. */
   account: string;
   attempts: number;
   /** Unix ms of the next attempt. */

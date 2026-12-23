@@ -13,6 +13,7 @@ import {
   stellarDestination,
   usdcAccountOf,
 } from '../src/cctp.js';
+import type { JobLane } from '../src/lanes.js';
 import { type CaseRecord, JsonStore, type PayoutState } from '../src/store.js';
 
 const WALLET = '79CUEW45WYuZoDcb59266zXdc5scHaxUvxX1suRQaVYL';
@@ -55,6 +56,9 @@ describe('readBurn', () => {
     });
     const minted = { ...done, forwardState: 'COMPLETE', forwardTxHash: 'sig' };
     expect(await readBurn(6, '0x1', answer({ messages: [minted] }))).toMatchObject({ mintTx: 'sig' });
+    const sending = { ...minted, forwardState: 'PENDING' };
+    expect((await readBurn(6, '0x1', answer({ messages: [sending] })))?.mintTx).toBeUndefined();
+    expect(await readBurn(27, '1', answer({ messages: [{ ...minted, forwardState: 'CONFIRMED' }] }))).toMatchObject({ mintTx: 'sig' });
     await expect(readBurn(6, '0x1', answer({}, 500))).rejects.toThrow('500');
   });
 });
@@ -78,10 +82,10 @@ describe('advancePayouts', () => {
   const never = async (): Promise<never> => {
     throw new Error('must not be called');
   };
-  const run = (now: number, o: { base?: Partial<PayoutDeps['base']>; stellar?: Partial<PayoutDeps['stellar']>; burn?: Burn }) =>
+  const run = (now: number, o: { base?: Partial<JobLane>; stellar?: Partial<PayoutDeps['stellar']>; burn?: Burn }) =>
     advancePayouts({
       store,
-      base: { forward: never, forwarded: never, ...o.base },
+      lanes: { 'base-sepolia': { forward: never, forwarded: never, ...o.base } },
       stellar: { mintAndForward: never, lookupTransaction: never, ...o.stellar },
       readBurn: async () => o.burn,
       log: () => {},

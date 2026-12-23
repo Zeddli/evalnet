@@ -1,0 +1,40 @@
+[package]
+name = "evalnet-solana-escrow"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "evalnet_solana_escrow"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
+
+[dependencies]
+anchor-lang = "=1.1.2"
+anchor-spl = { version = "=1.1.2", default-features = false, features = ["token", "token_2022", "associated_token"] }
+solana-instructions-sysvar = "3"
+solana-sdk-ids = "3"
+solana-sha256-hasher = { version = "3", features = ["sha2"] }
+
+[dev-dependencies]
+ed25519-dalek = "2"
+litesvm = { version = "0.18.2", features = ["precompiles"] }
+solana-instruction = "3"
+solana-keypair = "3"
+solana-message = "4"
+solana-signer = "3"
+solana-transaction = "4"
+spl-token-interface = "2"

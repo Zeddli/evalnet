@@ -8,7 +8,7 @@
  * Without that, a provider could have its work judged against an easier brief.
  */
 import type { Attestation } from '@evalnet/attestation';
-import { Chain, Outcome, Tier, type TierName } from '@evalnet/attestation';
+import { Chain, Outcome, Tier } from '@evalnet/attestation';
 import {
   type Address,
   createPublicClient,
@@ -21,9 +21,9 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
-import { type Destination, PAYOUT_DOMAINS, type PayoutChain, solanaDestination } from './cctp.js';
+import { type Destination, PAYOUT_DOMAINS, solanaDestination } from './cctp.js';
+import { checkExpiry, type JobLane, JobRefused } from './lanes.js';
 import { checkDelivery, deliveryMemo, DeliveryRefused, namedSeller, SOLANA_RPC } from './solana.js';
-import type { JsonStore, PayoutState, SettlementState } from './store.js';
 
 export const commerceAbi = parseAbi([
   'struct Job { uint256 id; address client; address provider; address evaluator; string description; uint256 budget; uint256 expiredAt; uint8 status; address hook; }',
@@ -57,42 +57,8 @@ export const evaluatorAbi = parseAbi([
 ]);
 
 const JOB_SUBMITTED = 2;
-/** Seed, bond, commit and reveal windows (IF-2) at 5 s a ledger, plus 10 min to settle. */
-const TIME_NEEDED_S: Record<TierName, number> = {
-  low: (24 + 60 + 360 + 120) * 5 + 600,
-  medium: (24 + 60 + 480 + 120) * 5 + 600,
-  high: (24 + 60 + 600 + 120) * 5 + 600,
-};
-export const MAX_SETTLE_ATTEMPTS = 6;
-const RETRY_BASE_MS = 15_000;
 /** Blocks searched for a burn somebody else sent; Base makes one every 2 s. */
 const LOG_RANGE = 4_500n;
-
-/** The job cannot be evaluated as asked; the message is for the client. */
-export class JobRefused extends Error {}
-
-export interface BaseJobRequest {
-  contract: string;
-  jobId: string;
-  submitTx: string;
-  /** Solana transaction signing the delivery; needed when the job names a seller there. */
-  deliveryTx?: string;
-  specHash: string;
-  deliverableHash: string;
-  tier: TierName;
-}
-
-export interface BaseGateway {
-  checkJob(req: BaseJobRequest): Promise<void>;
-  /** Settles and returns the transaction, or null when it was already settled. */
-  settle(att: Attestation): Promise<string | null>;
-  /** Where a passed job's money goes next, when its provider is paid on another chain. */
-  payoutOf(att: Attestation): Promise<{ account: string; chain: PayoutChain } | undefined>;
-  /** Burns what a seller account holds; `onSent` runs before the transaction is confirmed. */
-  forward(account: string, onSent: (tx: string) => void): Promise<string>;
-  /** Did this transaction burn a payout? */
-  forwarded(tx: string): Promise<boolean>;
-}
 
 export function createBaseGateway(opts: {
   rpcUrl: string;
@@ -104,7 +70,7 @@ export function createBaseGateway(opts: {
   settlerSk: string;
   solanaRpcUrl?: string;
   now?: () => number;
-}): BaseGateway {
+}): JobLane {
   const commerces = [opts.commerce, opts.usdcCommerce].flatMap((c) =>
     c === undefined ? [] : [c.toLowerCase() as Address],
   );
@@ -132,12 +98,7 @@ export function createBaseGateway(opts: {
         throw new JobRefused(`the job's evaluator must be ${opts.evaluator}`);
       }
       if (job.status !== JOB_SUBMITTED) throw new JobRefused('the job has no submission to evaluate');
-      const secondsLeft = Number(job.expiredAt) - Math.floor((opts.now ?? Date.now)() / 1000);
-      if (secondsLeft < TIME_NEEDED_S[req.tier]) {
-        throw new JobRefused(
-          `the job expires too soon: a ${req.tier} evaluation needs ${TIME_NEEDED_S[req.tier]} s`,
-        );
-      }
+      checkExpiry(Number(job.expiredAt), req.tier, (opts.now ?? Date.now)());
       // All of them: a second, different commitment would make it ambiguous.
       const specs = job.description.match(/evalnet-spec:\S*/g) ?? [];
       if (specs.length !== 1 || specs[0] !== `evalnet-spec:${req.specHash}`) {
@@ -146,6 +107,7 @@ export function createBaseGateway(opts: {
         );
       }
 
+      if (req.submitTx === undefined) throw new JobRefused('job_ref.submit_tx is required');
       const receipt = await reader
         .getTransactionReceipt({ hash: req.submitTx as Hex })
         .catch((e: unknown) => {
@@ -318,48 +280,5 @@ export function createBaseGateway(opts: {
       functionName: 'isSettled',
       args: [commerce, jobId],
     });
-  }
-}
-
-export interface SettleDeps {
-  store: JsonStore;
-  base: BaseGateway;
-  log: (msg: string) => void;
-  now?: () => number;
-}
-
-/**
- * Settles every due Base job, one at a time so nonces never collide. Attempts
- * are stored; a settlement whose answer was lost is recognised on-chain.
- */
-export async function settleJobs(deps: SettleDeps): Promise<void> {
-  const now = deps.now ?? Date.now;
-  for (const rec of deps.store.listDueSettlements(now())) {
-    const attempts = rec.settlement!.attempts + 1;
-    let next: SettlementState;
-    let note: string;
-    let payout: PayoutState | undefined;
-    try {
-      const to = await deps.base.payoutOf(rec.attestation!);
-      if (to !== undefined) payout = { ...to, state: 'pending', attempts: 0, next_at: 0 };
-      const tx = await deps.base.settle(rec.attestation!);
-      next = { state: 'settled', attempts, next_at: 0, ...(tx === null ? {} : { tx_hash: tx }) };
-      note = tx === null ? 'was already settled' : `settled (tx ${tx})`;
-    } catch (e) {
-      const last = attempts >= MAX_SETTLE_ATTEMPTS;
-      next = {
-        state: last ? 'failed' : 'pending',
-        attempts,
-        next_at: last ? 0 : now() + RETRY_BASE_MS * 4 ** (attempts - 1),
-      };
-      // viem's full message repeats the whole call; the first line has the cause.
-      const reason = (e as { shortMessage?: string }).shortMessage ?? (e as Error).message;
-      note = `settle attempt ${attempts}/${MAX_SETTLE_ATTEMPTS} failed: ${reason.replace(/\s+/g, ' ')}`;
-    }
-    deps.store.patchCase(rec.case_id, {
-      settlement: next,
-      ...(next.state === 'settled' && payout !== undefined ? { payout } : {}),
-    });
-    deps.log(`case ${rec.case_id}: Base job ${rec.job_id} ${note}`);
   }
 }

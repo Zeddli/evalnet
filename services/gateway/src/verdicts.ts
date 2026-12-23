@@ -22,6 +22,7 @@ import {
   type AttestationBody,
   type SigningKeys,
 } from '@evalnet/attestation';
+import { isJobChain } from './lanes.js';
 import type { CaseRecord, JsonStore } from './store.js';
 
 export interface VerdictDeps {
@@ -30,6 +31,8 @@ export interface VerdictDeps {
   caseManagerId: string;
   store: JsonStore;
   keys: SigningKeys;
+  /** Our escrow on Stellar whose jobs the gateway settles; StellarEscrow's parties do it themselves. */
+  usdcEscrow?: string;
   log: (msg: string) => void;
   now?: () => number;
 }
@@ -78,7 +81,7 @@ export async function pollVerdicts(deps: VerdictDeps): Promise<void> {
           ...(rec.callback_url === undefined
             ? {}
             : { webhook: { state: 'pending', attempts: 0, next_at: 0 } }),
-          ...(attestation.job_ref.chain === 'base-sepolia'
+          ...(settledByUs(attestation, deps.usdcEscrow)
             ? { settlement: { state: 'pending', attempts: 0, next_at: 0 } }
             : {}),
         });
@@ -94,6 +97,11 @@ export async function pollVerdicts(deps: VerdictDeps): Promise<void> {
       }
     }
   }
+}
+
+function settledByUs({ job_ref }: AttestationBody, usdcEscrow?: string): boolean {
+  if (job_ref.chain === 'stellar-testnet') return job_ref.contract === usdcEscrow;
+  return isJobChain(job_ref.chain);
 }
 
 async function attest(deps: VerdictDeps, rec: CaseRecord, view: ChainCase) {
