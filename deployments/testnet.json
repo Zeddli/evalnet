@@ -510,6 +510,30 @@
       "cctp_burn_tx": "bde14ea519df9388ba22be42771642eb7b3e2a270c42b1f733c699908d4f4539",
       "mint_tx": "4gkptYkgtPsgxN7WHihNeW1fMWffChFCiWNG9xSMFaA6bdeJwBsmJg897AiKC3yRW6t6TwTagum5xhK7uP3SQotN",
       "note": "1 USDC in escrow on Stellar; the seller received 0.85 USDC on Solana through CCTP."
+    },
+    {
+      "job_id": "3",
+      "case_id": "6384339",
+      "result": "FAIL 0-4",
+      "seller_chain": "base-sepolia",
+      "create_tx": "03e7c67b82d8a544b1b194165c77dfcfcb2184da225261ab27f3754cfa64fa9e",
+      "submit_tx": "677f8929153785e6524b6ac6ec3be2d833ce20b1ae3f56ed0890b947c01a8660",
+      "stellar_open_tx": "5c337736e30d256cda5c94005745c4f6c799016490b440999eaea59bd94b0635",
+      "stellar_finalize_tx": "c1d91c16a247716f6516fc2ba28f823766ab700b65e482380bae913eada23e04",
+      "settle_tx": "7205df8731c5e2fa0e12a03fed25e002523ffda7725ce91d7b7c5db0459b0cb5",
+      "note": "1 USDC in escrow on Stellar; the buyer got it back. The free AI model limit ran out during this case, so some judges rejected without reading the work: it shows the refund, not a judgement."
+    },
+    {
+      "job_id": "4",
+      "case_id": "6384340",
+      "result": "INCONCLUSIVE 0-2",
+      "seller_chain": "stellar-testnet",
+      "create_tx": "589a864500c06a00c6682534b10fa03d6d4405016f91877bdf5ac2ac7456e2e6",
+      "submit_tx": "9fa7da2a1953a6b54fa2ee7a37c45778196779be1ab9580b0b9488a17165d801",
+      "stellar_open_tx": "f95cb51a81cd6c92336ec93501423f88b699813f020f03df4f6567867b8cd02f",
+      "stellar_finalize_tx": "b638364d565fa00cbcc73e6ce3b532214e2bc9d4e5450a3d812fb3f79322b75c",
+      "settle_tx": "0e1ce744d13cb75105247e761b38ced45855f5d99753189ed7220963f2c905ed",
+      "note": "1 USDC in escrow on Stellar; the buyer got it back. The free AI model limit ran out during this case, so some judges rejected without reading the work: it shows the refund, not a judgement."
     }
   ]
 }

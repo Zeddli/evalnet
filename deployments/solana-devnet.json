@@ -28,6 +28,18 @@
       "cctp_burn_tx": "24P8XRc5Dd6QkskJ2YLpHS1VnCf4JqSb7T9YVeNsU9UVcEUjhLF7na5cHaD8qaLSgm2ftwMbLwecPvL3LDLzAj4X",
       "mint_tx": "0x176b4b9bda649e0103ed6d2101bd367ead472c9f2c4a97e7f87447184543dabe",
       "note": "1 USDC in escrow on Solana; the seller received 0.9 USDC on Base through CCTP."
+    },
+    {
+      "job_id": "9245803090937705653",
+      "case_id": "6384338",
+      "result": "FAIL 0-4",
+      "seller_chain": "stellar-testnet",
+      "create_tx": "23QufsTCrugZps9tMSD73zKgeqn1uwnMinaKQKyg4yFhAJVfbwxaSA4pXcGxcEk2NsXH1LEaS6zYPUw6yTfpTNDV",
+      "submit_tx": "49bENryg8nTzSoTKV5HHquuN1Qi1dYneU6Kd7YVthdVVqw4ksNN7u6wd3tC8wctHWT4g6rHHuoH2qGTEz59TecKT",
+      "stellar_open_tx": "f4b6042b81da7035f1939f10428ab89308cbb6b59ea3d68948c022cdbf9d4ebe",
+      "stellar_finalize_tx": "3c6a25c75eac310d4b583edcc5164c0919231215e7d4d70fceba8146a6c7911d",
+      "settle_tx": "35eNoCxoQWyyLcJS8BuYJY2RLci6e25CMEg2F6HtsR6A76jUBXZzoAtxxLy6rsSjQwsQcz1x7vgRD9gTfzw8FA5x",
+      "note": "1 USDC in escrow on Solana; the buyer got it back."
     }
   ],
   "escrow": {
