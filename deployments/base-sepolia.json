@@ -51,6 +51,28 @@
       "stellar_finalize_tx": "7759480330133b01c44e7e980b2c65c9240d0cea60aa998815f578cccc8fee07",
       "settle_tx": "0x50fe453e9ef336bce2eb1792491ca524799280b03ba8a71db6d292ad4a35b587",
       "note": "Ran together with a Stellar and a web2 job. The gateway settled the job and the client got its 5 tUSDC back."
+    },
+    {
+      "job_id": "6",
+      "case_id": "6384329",
+      "result": "PASS 3-1",
+      "submit_tx": "0xe9c64f95746b34729f3b2c353cff2d749c74986cde26b45f48f258da87df1442",
+      "solana_delivery_tx": "dCk6JoU8uZdNF6fhLeLqwybySiCcA1nepB4wpx1P3cWag3wyu4yAdP61c7AF2ib3amfkzWFnPQKKjZ24eSjW8xE",
+      "stellar_open_tx": "ab69e5bfd73048c2cf4c3464e149ef04fae1386f15c9f390ee9011f5692377a0",
+      "stellar_finalize_tx": "e4b708162fcb116fc12a0ef8ba7f2b70e1d6c25410c114371aa8bf0f2289568a",
+      "settle_tx": "0xe0b95e6c01bb9a680807e52dfab2fc459581ecc3628bd55cbe79ce65810c0643",
+      "note": "Seller on Solana. The evaluation was paid with x402 in USDC on Base Sepolia."
+    },
+    {
+      "job_id": "7",
+      "case_id": "6384330",
+      "result": "FAIL 0-4",
+      "submit_tx": "0xc784d6511e1e6375af8c2700ca356770c22063ada77745399215725f615402eb",
+      "solana_delivery_tx": "617y86s8AkBMKJ1bQchYou9WFedEsXZ8iJWgD5hdaxHQcJkGzWrLBvUDSP9xgPxprSG7Y8d4iMSf9r7eSSXztbdN",
+      "stellar_open_tx": "766c5a21061b952bb27cac2fdee89127a0fd29782220e97f82342bba352a8ef4",
+      "stellar_finalize_tx": "d8d565bbe7dfa92802f8be55ca86f7f1ef52c57de088f43cee7365ed441ecf1a",
+      "settle_tx": "0x33017ba78b83380b0bbb2f005c604f0b7fc7ca4a511e6fd498602c848f6461e5",
+      "note": "Seller on Solana. The evaluation was paid with x402 in USDC on Base Sepolia."
     }
   ]
 }
