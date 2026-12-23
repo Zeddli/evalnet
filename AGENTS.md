@@ -50,9 +50,9 @@ For one job across three chains, shown in the terminal (buyer on Base, seller on
 pnpm -C services/gateway cross-chain
 ```
 
-   `--check` only shows both agents' accounts and what they lack: the buyer (`BASE_DEPLOYER_SK`) needs Base Sepolia ETH and
-   0.5 USDC per run, the seller (key made on first use in `.run/`) a little devnet SOL. `--bad` delivers work that does not
-   fit the brief, `--work="<text>"` delivers your own.
+`--check` only shows both agents' accounts and what they lack: the buyer (`BASE_DEPLOYER_SK`) needs Base Sepolia ETH and
+0.5 USDC per run, the seller (key made on first use in `.run/`) a little devnet SOL. `--bad` delivers work that does not
+fit the brief, `--work="<text>"` delivers your own.
 
 A case takes about three to ten minutes, depending on the models.
 
