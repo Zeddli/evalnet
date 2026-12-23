@@ -46,6 +46,9 @@ export const envSchema = z
     BASE_RPC_URL: z.url().default('https://sepolia.base.org'),
     BASE_COMMERCE: evmAddress.optional(),
     BASE_EVALUATOR: evmAddress.optional(),
+    /** Jobs paid in Circle's USDC, whose sellers may be paid on another chain. */
+    BASE_USDC_COMMERCE: evmAddress.optional(),
+    BASE_SELLER_ACCOUNTS: evmAddress.optional(),
     /** Settles x402 payments made on Base. */
     BASE_X402_FACILITATOR_URL: z.url().default('https://x402.org/facilitator'),
     SOLANA_RPC_URL: z.url().default('https://api.devnet.solana.com'),
@@ -59,6 +62,12 @@ export const envSchema = z
   .refine(
     (c) => new Set([c.BASE_COMMERCE, c.BASE_EVALUATOR, c.BASE_SETTLER_SK].map((v) => v === undefined)).size === 1,
     'set BASE_COMMERCE, BASE_EVALUATOR and BASE_SETTLER_SK together, or none of them',
+  )
+  .refine(
+    (c) =>
+      (c.BASE_USDC_COMMERCE === undefined) === (c.BASE_SELLER_ACCOUNTS === undefined) &&
+      (c.BASE_USDC_COMMERCE === undefined || c.BASE_COMMERCE !== undefined),
+    'BASE_USDC_COMMERCE and BASE_SELLER_ACCOUNTS go together, and need the Base lane',
   );
 // Not .strict(): this parses the whole process.env, which always carries
 // unrelated variables (PATH, HOME, ...). Unknown keys are stripped instead.

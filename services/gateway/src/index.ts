@@ -5,6 +5,7 @@ import { rpc } from '@stellar/stellar-sdk';
 import { HTTPFacilitatorClient } from '@x402/core/server';
 import type { Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { advancePayouts } from './cctp.js';
 import { loadConfig, loadEnvFile } from './config.js';
 import { createBaseGateway, settleJobs } from './base.js';
 import { loadDeployments, RECORDED_CASES } from './deployments.js';
@@ -69,6 +70,8 @@ const base =
         rpcUrl: config.BASE_RPC_URL,
         commerce: config.BASE_COMMERCE,
         evaluator: config.BASE_EVALUATOR,
+        usdcCommerce: config.BASE_USDC_COMMERCE,
+        sellerAccounts: config.BASE_SELLER_ACCOUNTS,
         settlerSk: config.BASE_SETTLER_SK,
         solanaRpcUrl: config.SOLANA_RPC_URL,
       })
@@ -139,7 +142,13 @@ const server = app.listen(config.PORT, () => {
     await readEvents(history, rpcServer, config.CASE_MANAGER_ID);
     saveHistory(HISTORY, history);
   });
-  if (base !== undefined) void every5s(() => settleJobs({ store, base, log }));
+  if (base !== undefined) {
+    void every5s(async () => {
+      // One after the other: both send from the settler's account.
+      await settleJobs({ store, base, log });
+      await advancePayouts({ store, base, stellar: submitter, log });
+    });
+  }
   void every5s(() =>
     deliverWebhooks({ store, ed25519Seed: hexToBytes(config.RELAYER_ED25519_SK), log }),
   );

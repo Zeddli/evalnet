@@ -14,6 +14,7 @@ import {
   setTransactionMessageLifetimeUsingBlockhash,
   signTransactionMessageWithSigners,
 } from '@solana/kit';
+import { usdcAccountOf } from '../src/cctp.js';
 import { MEMO_PROGRAM } from '../src/solana.js';
 
 const FINALIZE_TIMEOUT_MS = 90_000;
@@ -24,6 +25,13 @@ export async function solanaSeller(rpcUrl: string, seed: Uint8Array) {
   return {
     address: signer.address,
     lamports: async (): Promise<bigint> => (await rpc.getBalance(signer.address).send()).value,
+    usdc: async (): Promise<string> => {
+      const account = address(await usdcAccountOf(signer.address));
+      // It does not exist before the first payout.
+      const { value } = await rpc.getAccountInfo(account, { encoding: 'base64' }).send();
+      if (value === null) return '0';
+      return (await rpc.getTokenAccountBalance(account, { commitment: 'confirmed' }).send()).value.uiAmountString;
+    },
     /** Sends a memo and returns its signature once it is finalized. */
     async sign(memo: string): Promise<string> {
       const { value: blockhash } = await rpc.getLatestBlockhash().send();

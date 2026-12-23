@@ -40,6 +40,11 @@ if [ -f deployments/base-sepolia.json ] && [ -n "$BASE_SETTLER_SK" ]; then
   BASE_COMMERCE="$(node -p "require('./deployments/base-sepolia.json').commerce.address")"
   BASE_EVALUATOR="$(node -p "require('./deployments/base-sepolia.json').evaluator.address")"
   export BASE_COMMERCE BASE_EVALUATOR
+  BASE_USDC_COMMERCE="$(node -p "require('./deployments/base-sepolia.json').usdc_commerce?.address ?? ''")"
+  if [ -n "$BASE_USDC_COMMERCE" ]; then
+    BASE_SELLER_ACCOUNTS="$(node -p "require('./deployments/base-sepolia.json').seller_accounts.address")"
+    export BASE_USDC_COMMERCE BASE_SELLER_ACCOUNTS
+  fi
 else
   unset BASE_SETTLER_SK
 fi

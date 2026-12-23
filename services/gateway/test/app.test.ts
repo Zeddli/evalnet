@@ -59,6 +59,14 @@ const fakeSubmitter = {
 };
 let lastOpenArgs: Record<string, unknown> | undefined;
 
+const baseWith = (checkJob: BaseGateway['checkJob']): BaseGateway => ({
+  checkJob,
+  settle: async () => null,
+  payoutOf: async () => undefined,
+  forward: async () => '0x',
+  forwarded: async () => true,
+});
+
 /** Local mock of the OZ facilitator (no network): enough for verify+settle. */
 function mockFacilitator(opts?: {
   settle?: Record<string, unknown>;
@@ -478,7 +486,7 @@ describe('Base jobs', () => {
     job_ref: { chain: 'base-sepolia', contract, job_id: '7', submit_tx: '0x' + '1'.repeat(64) },
   });
   const withBase = (checkJob: BaseGateway['checkJob']) =>
-    buildGatewayApp({ ...deps, base: { checkJob, settle: async () => null } });
+    buildGatewayApp({ ...deps, base: baseWith(checkJob) });
 
   it('are checked before payment, opened under their own reference, and sold once', async () => {
     const checked: unknown[] = [];
@@ -535,7 +543,7 @@ describe('Base jobs', () => {
       } as unknown as HTTPFacilitatorClient;
       const app = buildGatewayApp({
         ...deps,
-        base: { checkJob: async () => {}, settle: async () => null },
+        base: baseWith(async () => {}),
         basePayments: { payTo: payee, facilitator },
       });
       return { app, settled };

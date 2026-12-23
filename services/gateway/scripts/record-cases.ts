@@ -39,6 +39,8 @@ const stellar = (label: string, tx?: string) =>
   tx === undefined ? [] : [{ label, url: `https://stellar.expert/explorer/testnet/tx/${tx}` }];
 const basescan = (label: string, tx?: string) =>
   tx === undefined ? [] : [{ label, url: `https://sepolia.basescan.org/tx/${tx}` }];
+const solana = (label: string, tx?: string) =>
+  tx === undefined ? [] : [{ label, url: `https://explorer.solana.com/tx/${tx}?cluster=devnet` }];
 for (const c of Object.values(history.cases)) {
   const status = await get(`/v1/evaluations/${c.case_id}`);
   const att = status?.['attestation'] as Attestation | undefined;
@@ -53,6 +55,9 @@ for (const c of Object.values(history.cases)) {
     ...stellar('Private withdrawal of one payout', live?.['private_withdrawal_tx']),
     ...basescan('Work submitted on Base', job?.['submit_tx']),
     ...basescan('Settlement on Base', job?.['settle_tx']),
+    ...basescan('USDC sent through CCTP', job?.['cctp_burn_tx']),
+    ...stellar('Seller paid on Stellar', job?.['stellar_mint_tx']),
+    ...solana('Seller paid on Solana', job?.['solana_mint_tx']),
   ];
   const lane = readLiveRun()?.lanes.find((l) => l.case_id === c.case_id);
   for (const s of lane?.steps ?? []) if (s.url !== undefined) links.push({ label: s.text, url: s.url });

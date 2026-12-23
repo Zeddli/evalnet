@@ -65,6 +65,12 @@ export function loadDeployments() {
               commerce: base['commerce'].address,
               evaluator: base['evaluator'].address,
               usdc: base['usdc'].address,
+              ...(base['usdc_commerce'] === undefined
+                ? {}
+                : {
+                    usdc_commerce: base['usdc_commerce'].address,
+                    seller_accounts: base['seller_accounts'].address,
+                  }),
             },
           }),
       evaluators: [

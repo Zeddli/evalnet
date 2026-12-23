@@ -21,6 +21,16 @@
     "address": "0x2965c5a5fb5852d9902956b750e36d858ad6e65f",
     "tx_hash": "0x46600cb95c1c54dfe9f9079707814e43b445d44e32391790875dfc0e4807d7ef"
   },
+  "circle_usdc": "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+  "cctp_token_messenger": "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA",
+  "usdc_commerce": {
+    "address": "0xddd33d952c9d31ae2a0eb92f86cbef91d67dac28",
+    "tx_hash": "0x885af7895dca23d960a3731f68d4b92493504520cbbf13919fa60f3c16051dd6"
+  },
+  "seller_accounts": {
+    "address": "0x29107d9370f106ea3da7c74f638f600b1ea1c538",
+    "tx_hash": "0x20872a22fe5a2ce67ae5b2620dcbcea61798f9afb5c31a131f882e135c8b0177"
+  },
   "live_jobs": [
     {
       "job_id": "1",
@@ -73,6 +83,45 @@
       "stellar_finalize_tx": "d8d565bbe7dfa92802f8be55ca86f7f1ef52c57de088f43cee7365ed441ecf1a",
       "settle_tx": "0x33017ba78b83380b0bbb2f005c604f0b7fc7ca4a511e6fd498602c848f6461e5",
       "note": "Seller on Solana. The evaluation was paid with x402 in USDC on Base Sepolia."
+    },
+    {
+      "job_id": "1",
+      "commerce": "0xddd33d952c9d31ae2a0eb92f86cbef91d67dac28",
+      "case_id": "6384331",
+      "result": "PASS 3-1",
+      "submit_tx": "0xac051ece22a5caa1591acac5a9f6d6cfff86283294ab33690c0c31ab194b3d93",
+      "solana_delivery_tx": "D6dzLX1W5SMZYSFLhNHQhGgCX7b6EdCn1zbVEgPgHcV7fLscE8PWFgEzJCebVbuWtnmCEbVw3QfDtELKmLuhBhr",
+      "stellar_open_tx": "f29280bfdb9a64a7454bf81d647251ad6960bd5a861e84833644892007c3cc54",
+      "stellar_finalize_tx": "e4536f661d99659b5d4524044fa5e3eb7b9b60a6dcab8e6728bed900b512d4e4",
+      "settle_tx": "0x2eedad77c3a0cd7a8428f9d308195582f18a33c8dae956642cd3d1a109dce632",
+      "cctp_burn_tx": "0xd80e86c40ecc415415fafd932e94beea05b0c67425c18f4d9767ad1841ddea07",
+      "solana_mint_tx": "2heNBoEQJSWUaNXqJgy8aqSKiS4AkXD777SnSMTJY1mqkKNP2WdudnXCPVzTA1zrKR8Zuy2yk94BvjBu2sq3XLaS",
+      "note": "1 USDC in escrow on Base; the seller received 0.85 USDC on Solana through CCTP."
+    },
+    {
+      "job_id": "2",
+      "commerce": "0xddd33d952c9d31ae2a0eb92f86cbef91d67dac28",
+      "case_id": "6384332",
+      "result": "PASS 3-1",
+      "submit_tx": "0xa40c7c7fea1d5214d8d40039921129efe3c231c8fc918fa29e8f81890d5069ad",
+      "stellar_open_tx": "9df33b70d4d58daf8630969d4e83718973f707d811b3f6399a8e5ce18d0e905b",
+      "stellar_finalize_tx": "6f54faf8e8131e3ac2734f66e310f1383328e35dabfa9e41ace9e7df9231b0ab",
+      "settle_tx": "0xa2b2209a7ecf8a9e18cd8cad5dfa94d4204b0d2684bef70d903d70783ffaa598",
+      "cctp_burn_tx": "0xfaac34d34b8a6b436454b5f97089ab3d53658140e2082a4c14173bfde25e3783",
+      "stellar_mint_tx": "7a0521b77253a989486b0a7fc444ceb16cdad852697237e0a4880a768080ad58",
+      "note": "1 USDC in escrow on Base; the seller received 0.99987 USDC on Stellar through CCTP."
+    },
+    {
+      "job_id": "3",
+      "commerce": "0xddd33d952c9d31ae2a0eb92f86cbef91d67dac28",
+      "case_id": "6384333",
+      "result": "FAIL 0-4",
+      "submit_tx": "0xff036e75db8499c2240bede1399542d3e9c35c987fb28f964387d77c2db58b08",
+      "solana_delivery_tx": "2hsVfmdNAnj9JzXQQShymkt2CaRsPoZr3wJTRTJneepEJQC3iwiVCpsHZ59wqMic3CVfGnpeSDwVtEq2LApZ5XTo",
+      "stellar_open_tx": "5061dcbba0ed3e6224f7a77f69f59436d15627ee9eb0993b186693018458630d",
+      "stellar_finalize_tx": "13af152b998e1c0020e47f67ba95b2f5b9d05050c486f9156dfdd1f28dea3db9",
+      "settle_tx": "0xbd98d8205fbb2ec30638ee0caa88589109c735f54593bab63403ca3776ff9f7b",
+      "note": "Seller on Solana, bad work. The buyer got its 1 USDC back on Base and nothing crossed chains."
     }
   ]
 }

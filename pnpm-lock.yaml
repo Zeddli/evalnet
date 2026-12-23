@@ -154,6 +154,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: 1.32.3
         version: 1.32.3(zod@4.6.7)
+      '@solana/kit':
+        specifier: 8.7.0
+        version: 8.7.0(typescript@5.9.3)
       '@stellar/stellar-sdk':
         specifier: 17.5.0
         version: 17.5.0
@@ -191,9 +194,6 @@ importers:
       '@solana-program/memo':
         specifier: 0.16.0
         version: 0.16.0(@solana/kit@8.7.0(typescript@5.9.3))
-      '@solana/kit':
-        specifier: 8.7.0
-        version: 8.7.0(typescript@5.9.3)
       '@types/express':
         specifier: ^5.0.5
         version: 5.0.6

@@ -108,7 +108,7 @@ flowchart LR
 | **OpenZeppelin Relayer (Channels)** | Submits ballots and claims so the evaluator's own account never appears as the sender. **Without this, ballots can be traced back to evaluators.** | Free on testnet |
 | **Muxed contract addresses** (P30 "Bell") | Each Stellar job gets its own deposit address on one escrow contract. Web2 and exchange payers just send to an address. | Live on mainnet, and no one has built on it yet |
 | **x402 + MPP** | Evaluation fees paid over HTTP. MPP sessions for platforms that send many evaluations. | Live, with testnet facilitator |
-| **Circle CCTP** | Moves fees collected on Base and Solana into the Stellar treasury | Testnet supported |
+| **Circle CCTP** | Pays sellers on Solana and Stellar for jobs held in escrow on Base. Planned: moves fees collected on Base into the Stellar treasury | Payouts live on testnet |
 | **Axelar GMP / LayerZero** (phase 2) | Sends verdicts to other chains without a trusted relayer | Axelar's Stellar GMP is live on testnet; Base and Solana as destinations are unconfirmed |
 | OpenZeppelin Confidential Tokens (phase 2, optional) | Hiding stake and fee amounts for institutional evaluators | Its verifier isn't zero-knowledge yet, so it's skipped for now |
 
@@ -293,7 +293,8 @@ All integrations return the same **verdict attestation**:
   - It treats INCONCLUSIVE as a reject (full refund).
 - **Path 1, real Virtuals:** an evaluator agent registered in the Virtuals sandbox through `@virtuals-protocol/acp-node-v2`. Same pattern AgentWorks uses.
 - **Path 2, for judges:** our own deployment of the ERC-8183 reference `AgenticCommerce.sol` on Base Sepolia, so the whole flow runs without a Virtuals account.
-- **Fees:** paid through x402 on Base (USDC), then moved to Stellar through CCTP in batches.
+- **Sellers on other chains:** the escrow pays a seller account on Base, which can only send the USDC through CCTP to the seller's own address on Solana or Stellar (IF-6).
+- **Fees:** paid through x402 on Base (USDC). Moving them to Stellar through CCTP in batches is planned.
 - **Timing:** ERC-8183 has no evaluator deadline, only `expiredAt`. The gateway refuses jobs whose `expiredAt` is earlier than the tier's evaluation time plus a safety margin.
 
 ### 8.2 Solana devnet

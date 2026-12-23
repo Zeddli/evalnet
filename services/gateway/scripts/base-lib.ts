@@ -13,9 +13,13 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
+import type { Destination } from '../src/cctp.js';
+
+/** Contracts that share a source file with another one. */
+const FILES: Record<string, string> = { SellerAccount: 'SellerAccounts.sol', MockTokenMessenger: 'SellerAccounts.t.sol' };
 
 function artifact(name: string): { abi: Abi; bytecode: Hex } {
-  const url = new URL(`../../../adapters/base/out/${name}.sol/${name}.json`, import.meta.url);
+  const url = new URL(`../../../adapters/base/out/${FILES[name] ?? `${name}.sol`}/${name}.json`, import.meta.url);
   const json = JSON.parse(readFileSync(url, 'utf8')) as { abi: Abi; bytecode: { object: Hex } };
   return { abi: json.abi, bytecode: json.bytecode.object };
 }
@@ -70,10 +74,33 @@ export async function deployLane(deployer: Actor, signer: Address) {
   return { usdc, implementation, commerce, evaluator };
 }
 
+/** A second commerce contract, paid in Circle's USDC, and accounts for sellers on other chains. */
+export async function deployUsdcLane(deployer: Actor, implementation: Address, usdc: Address, messenger: Address) {
+  const init = encodeFunctionData({
+    abi: artifact('AgenticCommerce').abi,
+    functionName: 'initialize',
+    args: [usdc, deployer.address],
+  });
+  const usdc_commerce = await deployer.deploy('CommerceProxy', [implementation, init]);
+  const seller_accounts = await deployer.deploy('SellerAccounts', [usdc_commerce.address, messenger]);
+  return { usdc_commerce, seller_accounts };
+}
+
+/** The seller's account on Base that pays out at `destination`; `operator` pays the gas. */
+export async function sellerAccount(operator: Actor, factory: Address, destination: Destination) {
+  const args = [operator.address, destination];
+  const { transactionHash } = await operator.call('SellerAccounts', factory, 'create', args);
+  return { address: await operator.read<Address>('SellerAccounts', factory, 'accountOf', args), tx: transactionHash };
+}
+
 /** Creates, funds and submits a job. The client commits to the brief in the description. */
 export async function submitJob(o: {
   client: Actor;
   provider: Actor;
+  /** The provider's seller account, when it is paid on another chain. */
+  account?: Address;
+  /** False when the client already holds the money (Circle's USDC cannot be minted). */
+  mint?: boolean;
   usdc: Address;
   commerce: Address;
   evaluator: Address;
@@ -89,7 +116,7 @@ export async function submitJob(o: {
   const C = 'AgenticCommerce';
   const zero = '0x0000000000000000000000000000000000000000';
   const created = await client.call(C, commerce, 'createJob', [
-    provider.address,
+    o.account ?? provider.address,
     o.evaluator,
     o.expiredAt,
     o.description,
@@ -98,13 +125,17 @@ export async function submitJob(o: {
   const [event] = parseEventLogs({ abi: artifact(C).abi, eventName: 'JobCreated', logs: created.logs });
   const jobId = (event as unknown as { args: { jobId: bigint } }).args.jobId;
   o.onStep?.(`Job ${jobId} created on Base`, created.transactionHash);
-  await provider.call(C, commerce, 'setBudget', [jobId, o.budget, '0x']);
-  await client.call('TestUSDC', o.usdc, 'mint', [client.address, o.budget]);
+  if (o.account === undefined) await provider.call(C, commerce, 'setBudget', [jobId, o.budget, '0x']);
+  else await provider.call('SellerAccount', o.account, 'setBudget', [jobId, o.budget]);
+  if (o.mint !== false) await client.call('TestUSDC', o.usdc, 'mint', [client.address, o.budget]);
   await client.call('TestUSDC', o.usdc, 'approve', [commerce, o.budget]);
   const funded = await client.call(C, commerce, 'fund', [jobId, '0x']);
   o.onStep?.('Buyer agent put the money in escrow', funded.transactionHash);
   await o.beforeSubmit?.(jobId);
-  const submitted = await provider.call(C, commerce, 'submit', [jobId, o.deliverableHash, '0x']);
+  const submitted =
+    o.account === undefined
+      ? await provider.call(C, commerce, 'submit', [jobId, o.deliverableHash, '0x'])
+      : await provider.call('SellerAccount', o.account, 'submit', [jobId, o.deliverableHash]);
   o.onStep?.('Seller agent delivered the work', submitted.transactionHash);
   return { jobId, submitTx: submitted.transactionHash };
 }

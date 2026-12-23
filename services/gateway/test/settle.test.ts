@@ -18,9 +18,9 @@ beforeEach(() => {
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 /** One pass on a freshly loaded store, as after a restart. */
-async function pass(now: number, settle: BaseGateway['settle']) {
+async function pass(now: number, settle: BaseGateway['settle'], payoutOf: BaseGateway['payoutOf'] = async () => undefined) {
   const store = new JsonStore(dir);
-  await settleJobs({ store, base: { checkJob: async () => {}, settle }, log: () => {}, now: () => now });
+  await settleJobs({ store, base: { checkJob: async () => {}, settle, payoutOf, forward: async () => '0x', forwarded: async () => true }, log: () => {}, now: () => now });
   return store.getCase('42')!.settlement!;
 }
 
@@ -51,4 +51,16 @@ it('backs off across restarts and gives up after the last attempt', async () => 
   while (s.state === 'pending') s = await pass(s.next_at, settle);
   expect(s.state).toBe('failed');
   expect(calls).toBe(MAX_SETTLE_ATTEMPTS);
+});
+
+it('starts the payout to another chain only once the job is settled', async () => {
+  const to = async () => ({ account: '0xacc', chain: 'solana-devnet' as const });
+  const payout = () => new JsonStore(dir).getCase('42')!.payout;
+  const down = async () => {
+    throw new Error('down');
+  };
+  const { next_at } = await pass(0, down, to);
+  expect(payout()).toBeUndefined();
+  await pass(next_at, async () => '0x1', to);
+  expect(payout()).toMatchObject({ state: 'pending', account: '0xacc', chain: 'solana-devnet' });
 });

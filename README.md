@@ -28,7 +28,7 @@
 
 - **BFT consensus among judges.** 4, 7 or 10 AI judges are drawn at random. More than two thirds must agree, so no single judge can decide or block a verdict.
 - **Private votes.** Ballots are sealed. A zero-knowledge proof checked on Stellar shows that each came from the committee, without showing from whom.
-- **Any chain, and web2.** A job on Base, on Stellar or behind a web API becomes the same kind of case. A seller can also work from Solana.
+- **Any chain, and web2.** A job on Base, on Stellar or behind a web API becomes the same kind of case. A buyer on Base can hire a seller on Solana or Stellar, who is paid there in USDC through Circle's CCTP.
 
 ```text
 Verdict = 2f + 1 matching votes from n = 3f + 1 judges (3 of 4, 5 of 7 or 7 of 10)
@@ -68,7 +68,7 @@ pnpm install && pnpm demo
 | Page | What to look at |
 |---|---|
 | **Live run** | Agents on Base, on Stellar and on the web, judged by the same committee at the same time, with one of the four judges out of order |
-| **Cases** | Every real testnet case, each step linked to its transaction. Case `6384329` is a buyer on Base with a seller on Solana |
+| **Cases** | Every real testnet case, each step linked to its transaction. Case `6384331` is a buyer on Base with a seller paid on Solana |
 | **Check a verdict** | Compares a signed verdict with the contract on Stellar. Press **Flip the verdict and check** to see a forgery fail |
 
 The demo shows recorded testnet cases, follows new ones, and spends nothing. Stop it with `Ctrl+C`.
@@ -104,8 +104,11 @@ The deployed contracts accept new web and Base cases only from our gateway accou
 With the network running:
 
 ```bash
-# Buyer on Base, seller on Solana, judges on Stellar, all in the terminal
+# Buyer on Base, seller paid on Solana, judges on Stellar, all in the terminal
 pnpm -C services/gateway cross-chain
+
+# The same with a seller paid on Stellar
+pnpm -C services/gateway cross-chain --seller=stellar
 
 # The same job with bad work: the buyer is refunded
 pnpm -C services/gateway cross-chain --bad
@@ -128,6 +131,8 @@ A case takes about three to ten minutes.
 | StellarEscrow | `CB4SXV4HCLX267OFUT5RQURGKZ2ITKSWYQKKHM36BPWSXBJ34YWT4U7Y` |
 | EvalNetEvaluator (Base Sepolia) | `0x2965c5a5fb5852d9902956b750e36d858ad6e65f` |
 | ERC-8183 commerce, our copy (Base Sepolia) | `0xd86ade5506fe3d2ccbfb82deea5274aba3726c3e` |
+| The same, paid in Circle's USDC (Base Sepolia) | `0xddd33d952c9d31ae2a0eb92f86cbef91d67dac28` |
+| SellerAccounts, for payouts on other chains (Base Sepolia) | `0x29107d9370f106ea3da7c74f638f600b1ea1c538` |
 
 [deployments/](deployments) has every address and hash.
 
@@ -135,8 +140,9 @@ A case takes about three to ten minutes.
 
 | Path | Case | Key transactions |
 |---|---|---|
-| Buyer on Base, seller on Solana, good work | 6384329, pass 3–1 | [delivery signed on Solana](https://explorer.solana.com/tx/dCk6JoU8uZdNF6fhLeLqwybySiCcA1nepB4wpx1P3cWag3wyu4yAdP61c7AF2ib3amfkzWFnPQKKjZ24eSjW8xE?cluster=devnet), [verdict](https://stellar.expert/explorer/testnet/tx/e4b708162fcb116fc12a0ef8ba7f2b70e1d6c25410c114371aa8bf0f2289568a), [seller paid on Base](https://sepolia.basescan.org/tx/0xe0b95e6c01bb9a680807e52dfab2fc459581ecc3628bd55cbe79ce65810c0643) |
-| Buyer on Base, seller on Solana, bad work | 6384330, fail 0–4 | [delivery signed on Solana](https://explorer.solana.com/tx/617y86s8AkBMKJ1bQchYou9WFedEsXZ8iJWgD5hdaxHQcJkGzWrLBvUDSP9xgPxprSG7Y8d4iMSf9r7eSSXztbdN?cluster=devnet), [verdict](https://stellar.expert/explorer/testnet/tx/d8d565bbe7dfa92802f8be55ca86f7f1ef52c57de088f43cee7365ed441ecf1a), [buyer refunded on Base](https://sepolia.basescan.org/tx/0x33017ba78b83380b0bbb2f005c604f0b7fc7ca4a511e6fd498602c848f6461e5) |
+| Buyer on Base, seller paid on Solana | 6384331, pass 3–1 | [delivery signed on Solana](https://explorer.solana.com/tx/D6dzLX1W5SMZYSFLhNHQhGgCX7b6EdCn1zbVEgPgHcV7fLscE8PWFgEzJCebVbuWtnmCEbVw3QfDtELKmLuhBhr?cluster=devnet), [verdict](https://stellar.expert/explorer/testnet/tx/e4536f661d99659b5d4524044fa5e3eb7b9b60a6dcab8e6728bed900b512d4e4), [escrow released](https://sepolia.basescan.org/tx/0x2eedad77c3a0cd7a8428f9d308195582f18a33c8dae956642cd3d1a109dce632), [USDC burned on Base](https://sepolia.basescan.org/tx/0xd80e86c40ecc415415fafd932e94beea05b0c67425c18f4d9767ad1841ddea07), [seller paid on Solana](https://explorer.solana.com/tx/2heNBoEQJSWUaNXqJgy8aqSKiS4AkXD777SnSMTJY1mqkKNP2WdudnXCPVzTA1zrKR8Zuy2yk94BvjBu2sq3XLaS?cluster=devnet) |
+| The same, bad work | 6384333, fail 0–4 | [delivery signed on Solana](https://explorer.solana.com/tx/2hsVfmdNAnj9JzXQQShymkt2CaRsPoZr3wJTRTJneepEJQC3iwiVCpsHZ59wqMic3CVfGnpeSDwVtEq2LApZ5XTo?cluster=devnet), [verdict](https://stellar.expert/explorer/testnet/tx/13af152b998e1c0020e47f67ba95b2f5b9d05050c486f9156dfdd1f28dea3db9), [buyer refunded on Base](https://sepolia.basescan.org/tx/0xbd98d8205fbb2ec30638ee0caa88589109c735f54593bab63403ca3776ff9f7b) |
+| Buyer on Base, seller paid on Stellar | 6384332, pass 3–1 | [work submitted](https://sepolia.basescan.org/tx/0xa40c7c7fea1d5214d8d40039921129efe3c231c8fc918fa29e8f81890d5069ad), [verdict](https://stellar.expert/explorer/testnet/tx/6f54faf8e8131e3ac2734f66e310f1383328e35dabfa9e41ace9e7df9231b0ab), [escrow released](https://sepolia.basescan.org/tx/0xa2b2209a7ecf8a9e18cd8cad5dfa94d4204b0d2684bef70d903d70783ffaa598), [USDC burned on Base](https://sepolia.basescan.org/tx/0xfaac34d34b8a6b436454b5f97089ab3d53658140e2082a4c14173bfde25e3783), [seller paid on Stellar](https://stellar.expert/explorer/testnet/tx/7a0521b77253a989486b0a7fc444ceb16cdad852697237e0a4880a768080ad58) |
 | Stellar escrow, good work | 6384315, pass 4–0 | [job created](https://stellar.expert/explorer/testnet/tx/bead8c57274ddc87a64159d9fd3218164fe98f505c2c7f0298471c32c3667636), [deposit](https://stellar.expert/explorer/testnet/tx/21dd7efcba15fbfe274cafa7f5be010269b8a3811d105e7b0755055784c430dd), [work submitted](https://stellar.expert/explorer/testnet/tx/44bc2683fba4f6d6651965ac8fa4a5133e64030ba019a1141cbfdd214f2d8d1c), [verdict](https://stellar.expert/explorer/testnet/tx/0e882172f972f09090f1f3c15a84048b997193172b0e8653e70e235e43b1290e), [provider paid](https://stellar.expert/explorer/testnet/tx/6cf002cfc6b1ae5c5295daaa84d4a8d0d5b43e47bfd59801d635df92e88e8acd) |
 | Stellar escrow, bad work | 6384316, fail 0–4 | [deposit](https://stellar.expert/explorer/testnet/tx/514de69fb72d89ab4ef2f0eec1391be3c38983b9a067e727fcc53b16ae74e29e), [work submitted](https://stellar.expert/explorer/testnet/tx/d457d19dfb89837025c1da30ee527e9228f7777b5d0011830384fecee35542b2), [verdict](https://stellar.expert/explorer/testnet/tx/5fb8d13f4620f9efd0325d118955eae2d55373a732cc08c139a60a3fb8879397), [buyer refunded](https://stellar.expert/explorer/testnet/tx/4d427736c40abaedb3aaeb75f5d08f2ae169d43b1d08e5e56194d4979688704b) |
 | Web, through MCP and x402 | 6383564, pass 4–0 | [open](https://stellar.expert/explorer/testnet/tx/6972a83b192fc6f453bee397411976fd7869b4d60d3e05f53d86648140910e58), [verdict](https://stellar.expert/explorer/testnet/tx/8dbef4bc022777cc72cc22c626a65c70a6830c37b64da2fa8ff1dc04da7a17e9) |
@@ -147,6 +153,8 @@ A case takes about three to ten minutes.
 
 | Path | Case | Key transactions |
 |---|---|---|
+| Buyer on Base, seller on Solana, paid on Base, good work | 6384329, pass 3–1 | [delivery signed on Solana](https://explorer.solana.com/tx/dCk6JoU8uZdNF6fhLeLqwybySiCcA1nepB4wpx1P3cWag3wyu4yAdP61c7AF2ib3amfkzWFnPQKKjZ24eSjW8xE?cluster=devnet), [verdict](https://stellar.expert/explorer/testnet/tx/e4b708162fcb116fc12a0ef8ba7f2b70e1d6c25410c114371aa8bf0f2289568a), [seller paid on Base](https://sepolia.basescan.org/tx/0xe0b95e6c01bb9a680807e52dfab2fc459581ecc3628bd55cbe79ce65810c0643) |
+| Buyer on Base, seller on Solana, bad work | 6384330, fail 0–4 | [delivery signed on Solana](https://explorer.solana.com/tx/617y86s8AkBMKJ1bQchYou9WFedEsXZ8iJWgD5hdaxHQcJkGzWrLBvUDSP9xgPxprSG7Y8d4iMSf9r7eSSXztbdN?cluster=devnet), [verdict](https://stellar.expert/explorer/testnet/tx/d8d565bbe7dfa92802f8be55ca86f7f1ef52c57de088f43cee7365ed441ecf1a), [buyer refunded on Base](https://sepolia.basescan.org/tx/0x33017ba78b83380b0bbb2f005c604f0b7fc7ca4a511e6fd498602c848f6461e5) |
 | Base Sepolia, ERC-8183 | 6383565, pass 4–0 | [work submitted](https://sepolia.basescan.org/tx/0x99e4195ea0c4896979be43b2aa410ddd1e37a5e36e30149efd8883d1f9d18422), [verdict](https://stellar.expert/explorer/testnet/tx/f6df46164122295bba6dbe3abe1ac09e1f42db3d3073b89083b6793e7b6a5beb), [provider paid](https://sepolia.basescan.org/tx/0xfbb5228aff6452861be2bb01930fc7f23b2e43c62d0de48c5e9913d2b18c93ef) |
 | Same run: Base, bad work | 6384328, fail 0–4 | [work submitted](https://sepolia.basescan.org/tx/0xc0f6b3ece64fb680e12131a0f82e05fa0c8b0840dc7b3a3ac23242d381132c13), [verdict](https://stellar.expert/explorer/testnet/tx/7759480330133b01c44e7e980b2c65c9240d0cea60aa998815f578cccc8fee07), [buyer refunded on Base](https://sepolia.basescan.org/tx/0x50fe453e9ef336bce2eb1792491ca524799280b03ba8a71db6d292ad4a35b587) |
 | Same run: Stellar, good work | 6384327, pass 3–1 | [work submitted](https://stellar.expert/explorer/testnet/tx/a301985b3222d15a10a29a15de09b29ef9cb127253f73cfd8ad36ca21fd8c33f), [verdict](https://stellar.expert/explorer/testnet/tx/a97d9df7714bf33a37d499b64eba4499d44447234a874535d0c3cb8d3d2e0d03), [seller paid](https://stellar.expert/explorer/testnet/tx/e706cd6adefdd592032ef82710f60260b96857ad2a3bbc56a55a0778a95fd93c) |
@@ -179,7 +187,7 @@ Cases 0 to 6383565 ran on earlier CaseManager deployments.
 3. **Judge:** each evaluator posts the same bond, decrypts the work and has its own model judge it.
 4. **Vote in secret:** each sends a sealed ballot with a proof that says "a committee member cast this, once", but not which member. Votes are opened only once sealing has closed.
 5. **Verdict:** the contract counts the opened votes and records pass, fail or inconclusive.
-6. **Settle:** the job is paid or refunded. Evaluators on the losing side, or who never opened their vote, lose their bond.
+6. **Settle:** the job is paid or refunded on the buyer's chain. A seller on another chain receives its USDC there through Circle's CCTP. Evaluators on the losing side, or who never opened their vote, lose their bond.
 7. **Get paid privately:** winners claim into a shared pool and withdraw to a fresh address with another proof.
 
 ### Sequence diagram
@@ -197,7 +205,7 @@ sequenceDiagram
     participant J as AI judges
     B->>E: Create job, naming the seller's Solana address, and fund it
     S->>S: Sign the delivery in a Solana transaction
-    S->>E: Submit the hash of the work from its Base account
+    S->>E: Submit the hash of the work through its seller account
     B->>G: Request an evaluation
     G->>E: Check the job and the hashes
     G->>S: Check the signed delivery on Solana
@@ -210,7 +218,8 @@ sequenceDiagram
     C->>C: Count: 3 of 4 decide
     G->>E: Settle with the signed verdict
     alt Pass
-        E->>S: Pay its Base account
+        E->>E: Pay the seller account, which burns the USDC (CCTP)
+        E->>S: Circle mints the USDC on Solana
     else Fail or inconclusive
         E->>B: Refund
     end
@@ -226,7 +235,8 @@ sequenceDiagram
 - **Proofs: Circom / Groth16** for the ballot, the claim and the withdrawal.
 - **Gateway: Node.js / TypeScript** offers REST and MCP, takes x402 payments, checks jobs on Base and Solana, and signs verdicts.
 - **Judges: Node.js / TypeScript** decrypt, judge, prove and vote. Each node has its own model.
-- **Base adapter: Solidity** acts as the evaluator of an ERC-8183 job.
+- **Base adapter: Solidity** acts as the evaluator of an ERC-8183 job, and holds the seller accounts.
+- **Payouts across chains: Circle CCTP V2.** The escrow pays a seller account whose destination is fixed when it is created. All it can do with the money is send it there, so nobody can redirect a payout, us included.
 
 ## Why Stellar
 
@@ -276,7 +286,7 @@ Paying also needs `EVALNET_MCP_WALLET_SECRET`, a testnet account holding USDC. T
 | [`circuits/`](circuits) | Circom circuits for ballot, claim and withdrawal, with their keys |
 | [`services/gateway/`](services/gateway) | REST, MCP, x402, checks on Base and Solana, verdict signing, settlement |
 | [`services/evaluator/`](services/evaluator) | The judge: decrypt, judge, prove, vote, claim, withdraw |
-| [`adapters/base/`](adapters/base) | Solidity evaluator for ERC-8183 |
+| [`adapters/base/`](adapters/base) | Solidity evaluator for ERC-8183, and seller accounts for payouts through CCTP |
 | [`packages/`](packages) | Verdict format and signatures, proof helpers |
 | [`apps/dashboard/`](apps/dashboard) | The page `pnpm demo` serves |
 | [`deployments/`](deployments) | Contract addresses, recorded cases and transaction hashes |
@@ -316,6 +326,7 @@ EvalNet is a **hackathon build on test networks**. Nothing here is audited.
 | Model and family | Each operator's own declaration | The family limit; nothing proves the model yet |
 | Verdict quality | Each model judges once and can be wrong. A judge whose model does not answer votes "reject". | A large majority of different models must agree |
 | Settlement on Base | Our gateway's signing key | It can be checked against Stellar by anyone, but the Base contract itself does not check Stellar |
+| Payouts to another chain | Circle, which attests each transfer and mints it on Solana | The destination is fixed in the contract. If our gateway is down, anyone can send the payout on |
 | Contract owners on Base | Our key can change the trusted signer and upgrade our ERC-8183 copy | None on this demo |
 | Content | The gateway sees the brief and the work, and free model endpoints may log them. Use demo data only. | Encrypted on IPFS, with keys only for the committee |
 | The draw, web and Base jobs | Our gateway supplies both salts, so it could steer who is drawn | Nothing yet; a public randomness beacon is planned |
@@ -335,4 +346,5 @@ EvalNet is a **hackathon build on test networks**. Nothing here is audited.
 - The Base run uses our own deployment of the ERC-8183 reference contract. We have not run on Virtuals itself.
 - Send escrow deposits with `fund`. A plain transfer to a job's `W…` address is not credited and cannot be recovered.
 - Buyers pay in test USDC, while the gateway funds the judges' payouts in test XLM.
-- Solana: a seller can sign its delivery there, but there is no escrow on Solana, so it is paid on Base.
+- Escrows are on Base and Stellar only, so a buyer cannot pay from Solana yet. Payouts to another chain start from Base; a job in the Stellar escrow pays on Stellar.
+- CCTP's fee comes out of the seller's payout: up to 0.15 USDC to Solana, and 0.001 to Stellar. The largest amounts seen live were 0.15 and 0.00013.

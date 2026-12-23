@@ -33,7 +33,7 @@ import { explorerRouter, type ExplorerDeps, type VerifyDeps } from './explorer.j
 import type { CaseHistory } from './history.js';
 import { SAMPLES, sampleList, type SampleName, type TrialRunner } from './trial.js';
 import { acceptContent, ContentRefused } from './content.js';
-import { JsonStore, type PendingOpenRecord } from './store.js';
+import { JsonStore, type PendingOpenRecord, type PayoutState } from './store.js';
 import { pinFile, pinJson } from './pinata.js';
 import { RevealScheduler } from './revealer.js';
 import type { CaseSubmitter } from './stellar.js';
@@ -317,6 +317,16 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
       ...(rec.settlement === undefined
         ? {}
         : { settlement: { state: rec.settlement.state, tx_hash: rec.settlement.tx_hash } }),
+      ...(rec.payout === undefined
+        ? {}
+        : {
+            payout: {
+              state: rec.payout.state,
+              chain: rec.payout.chain,
+              burn_tx: rec.payout.burn_tx,
+              mint_tx: rec.payout.mint_tx,
+            },
+          }),
       spec_hash: rec.spec_hash,
       deliverable_hash: rec.deliverable_hash,
       stellar: { contract: rec.contract ?? config.CASE_MANAGER_ID, tx_hash: rec.tx_hash },
@@ -645,6 +655,20 @@ function mountTrials(app: Express, trials: TrialRunner): void {
   });
 }
 
+function payoutLinks(p: PayoutState | undefined): { label: string; url: string }[] {
+  if (p?.state !== 'delivered') return [];
+  const onSolana = p.chain === 'solana-devnet';
+  return [
+    { label: 'USDC sent through CCTP', url: `https://sepolia.basescan.org/tx/${p.burn_tx}` },
+    {
+      label: `Seller paid on ${onSolana ? 'Solana' : 'Stellar'}`,
+      url: onSolana
+        ? `https://explorer.solana.com/tx/${p.mint_tx}?cluster=devnet`
+        : `https://stellar.expert/explorer/testnet/tx/${p.mint_tx}`,
+    },
+  ];
+}
+
 /** What the dashboard may show of a stored case. Records also hold secrets. */
 function publicExtras(store: JsonStore, c: CaseHistory): Partial<CaseHistory> {
   const rec = store.getCase(c.case_id);
@@ -659,6 +683,7 @@ function publicExtras(store: JsonStore, c: CaseHistory): Partial<CaseHistory> {
               label: 'Settlement on Base',
               url: `https://sepolia.basescan.org/tx/${rec.settlement.tx_hash}`,
             },
+            ...payoutLinks(rec.payout),
           ],
         }),
   };

@@ -49,6 +49,24 @@ export interface CaseRecord {
   webhook?: WebhookState;
   /** Settlement of the Base job this case evaluates. */
   settlement?: SettlementState;
+  /** The seller's money on its way to another chain, once the job is settled. */
+  payout?: PayoutState;
+}
+
+export interface PayoutState {
+  state: 'pending' | 'burned' | 'delivered' | 'failed';
+  chain: 'solana-devnet' | 'stellar-testnet';
+  /** The seller account on Base that holds the money until it is burned. */
+  account: string;
+  attempts: number;
+  /** Unix ms of the next attempt. */
+  next_at: number;
+  burn_tx?: string;
+  /** Unix ms. */
+  burned_at?: number;
+  mint_tx?: string;
+  /** Stellar mints: the unix second after which `mint_tx` can no longer land. */
+  mint_max_time?: number;
 }
 
 export interface SettlementState {
@@ -228,6 +246,12 @@ export class JsonStore {
   listDueSettlements(nowMs: number): CaseRecord[] {
     return Object.values(this.data.cases).filter(
       (c) => c.settlement?.state === 'pending' && c.settlement.next_at <= nowMs,
+    );
+  }
+
+  listDuePayouts(nowMs: number): CaseRecord[] {
+    return Object.values(this.data.cases).filter(
+      (c) => (c.payout?.state === 'pending' || c.payout?.state === 'burned') && c.payout.next_at <= nowMs,
     );
   }
 

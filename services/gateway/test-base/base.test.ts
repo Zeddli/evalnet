@@ -11,8 +11,9 @@ import { publicKeys, signAttestation, type Attestation } from '@evalnet/attestat
 import type { Address } from 'viem';
 import { generatePrivateKey } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { type Actor, actor, deployLane, submitJob } from '../scripts/base-lib.js';
+import { type Actor, actor, deployLane, deployUsdcLane, sellerAccount, submitJob } from '../scripts/base-lib.js';
 import { type BaseGateway, createBaseGateway, JobRefused } from '../src/base.js';
+import { type Destination, solanaDestination, stellarDestination } from '../src/cctp.js';
 import { deliveryMemo, sellerTag } from '../src/solana.js';
 
 // anvil's published development accounts
@@ -86,14 +87,14 @@ const request = (j: { jobId: bigint; submitTx: string }) => ({
   tier: 'low' as const,
 });
 
-const verdict = (jobId: bigint, pass: boolean, signingKeys = keys): Attestation =>
+const verdict = (jobId: bigint, pass: boolean, signingKeys = keys, contract = lane.commerce.address): Attestation =>
   signAttestation(
     {
       v: 1,
       case_id: '42',
       job_ref: {
         chain: 'base-sepolia',
-        contract: lane.commerce.address.toLowerCase(),
+        contract: contract.toLowerCase(),
         job_id: jobId.toString(),
       },
       spec_hash: SPEC,
@@ -226,4 +227,94 @@ describe('checkJob', () => {
     expect(error).toBeInstanceOf(Error);
     expect(error).not.toBeInstanceOf(JobRefused);
   }, 20_000);
+});
+
+describe('sellers paid on another chain', () => {
+  const SELLER = '79CUEW45WYuZoDcb59266zXdc5scHaxUvxX1suRQaVYL';
+  let usdcLane: Awaited<ReturnType<typeof deployUsdcLane>>;
+  let messenger: Address;
+  let g: BaseGateway;
+
+  beforeAll(async () => {
+    messenger = (await client.deploy('MockTokenMessenger')).address;
+    usdcLane = await deployUsdcLane(client, lane.implementation.address, lane.usdc.address, messenger);
+    g = createBaseGateway({
+      rpcUrl,
+      commerce: lane.commerce.address,
+      evaluator: lane.evaluator.address,
+      usdcCommerce: usdcLane.usdc_commerce.address,
+      sellerAccounts: usdcLane.seller_accounts.address,
+      settlerSk: SETTLER,
+      solanaRpcUrl: 'http://127.0.0.1:1',
+    });
+  }, 60_000);
+
+  async function usdcJob(destination?: Destination, o: { budget?: bigint; names?: string } = {}) {
+    const account =
+      destination && (await sellerAccount(provider, usdcLane.seller_accounts.address, destination)).address;
+    const { timestamp } = await client.reader.getBlock();
+    const j = await submitJob({
+      client,
+      provider,
+      account,
+      usdc: lane.usdc.address,
+      commerce: usdcLane.usdc_commerce.address,
+      evaluator: lane.evaluator.address,
+      description: `evalnet-spec:${SPEC}${o.names === undefined ? '' : ` ${sellerTag(o.names)}`}`,
+      deliverableHash: WORK,
+      budget: o.budget ?? BUDGET,
+      expiredAt: timestamp + 86_400n,
+    });
+    return { ...j, account, req: { ...request(j), contract: usdcLane.usdc_commerce.address.toLowerCase() } };
+  }
+  const signed = (jobId: bigint, pass: boolean) => verdict(jobId, pass, keys, usdcLane.usdc_commerce.address);
+
+  it('a pass pays the seller account, and forward burns exactly that', async () => {
+    const j = await usdcJob(stellarDestination('GCBLVGPIN443DEMEKE3BJLO67LR4EFL7Q5ZMV76RHQU625LKNZL6USRV'));
+    await g.checkJob(j.req);
+    expect(await g.payoutOf(signed(j.jobId, true))).toEqual({ account: j.account, chain: 'stellar-testnet' });
+    expect(await g.payoutOf(signed(j.jobId, false))).toBeUndefined();
+
+    await g.settle(signed(j.jobId, true));
+    expect(await balance(j.account!)).toBe(BUDGET);
+    const before = await balance(messenger);
+    let sent = '';
+    const tx = await g.forward(j.account!, (t) => (sent = t));
+    expect(sent).toBe(tx);
+    expect(await g.forwarded(tx)).toBe(true);
+    expect((await balance(messenger)) - before).toBe(BUDGET);
+    expect(await balance(j.account!)).toBe(0n);
+
+    // Nothing is left to burn: the burn that did it is found instead.
+    expect(await g.forward(j.account!, () => {})).toBe(tx);
+  });
+
+  it('has no payout for an ordinary provider, or for the other commerce contract', async () => {
+    const j = await usdcJob();
+    await g.checkJob(j.req);
+    expect(await g.payoutOf(signed(j.jobId, true))).toBeUndefined();
+    expect(await g.payoutOf(verdict((await job()).jobId, true))).toBeUndefined();
+  });
+
+  it('refuses a seller named on Solana who would not be paid there', async () => {
+    const refused = async (j: Awaited<ReturnType<typeof usdcJob>>) => {
+      const e = await g.checkJob({ ...j.req, deliveryTx: 'sig' }).catch((x: unknown) => x);
+      expect(e).toBeInstanceOf(JobRefused);
+      expect((e as Error).message).toContain('must be a seller account that pays');
+    };
+    await refused(await usdcJob(undefined, { names: SELLER }));
+    const other = await solanaDestination('Ge2pWkwUcReQTivAUFpTuazYewPEySNFfH4BPw4aBCct');
+    await refused(await usdcJob(other, { names: SELLER }));
+    // The right account gets as far as reading the delivery on Solana, which is down here.
+    const right = await usdcJob(await solanaDestination(SELLER), { names: SELLER });
+    const e = await g.checkJob({ ...right.req, deliveryTx: 'sig' }).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(Error);
+    expect(e).not.toBeInstanceOf(JobRefused);
+  });
+
+  it('refuses a budget the payout fee could eat up', async () => {
+    const d = await solanaDestination(SELLER);
+    const j = await usdcJob(d, { budget: d.maxFee });
+    await expect(g.checkJob(j.req)).rejects.toThrow('above the payout');
+  });
 });

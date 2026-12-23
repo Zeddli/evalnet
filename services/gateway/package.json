@@ -13,6 +13,7 @@
     "e2e:testnet": "tsx scripts/e2e-testnet.ts",
     "test:base": "vitest run --dir test-base",
     "base:deploy": "tsx --env-file=../../.env scripts/base-deploy.ts",
+    "base:deploy-cctp": "tsx --env-file=../../.env scripts/base-deploy-cctp.ts",
     "agents:live": "tsx --env-file=../../.env scripts/agents-live.ts",
     "cross-chain": "tsx --env-file=../../.env scripts/cross-chain.ts",
     "escrow:live": "tsx scripts/escrow-live.ts",
@@ -23,6 +24,7 @@
     "@evalnet/attestation": "workspace:*",
     "@evalnet/evaluator": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.3",
+    "@solana/kit": "8.7.0",
     "@stellar/stellar-sdk": "17.5.0",
     "@x402/core": "2.34.0",
     "@x402/evm": "2.34.0",
@@ -37,7 +39,6 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@solana-program/memo": "0.16.0",
-    "@solana/kit": "8.7.0",
     "@types/express": "^5.0.5",
     "@types/node": "^26.6.12",
     "@types/supertest": "^6.0.3",

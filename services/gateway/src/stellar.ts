@@ -8,6 +8,7 @@ import {
   scValToNative,
   xdr,
 } from '@stellar/stellar-sdk';
+import { CCTP_FORWARDER } from './cctp.js';
 
 /**
  * Soroban side of the gateway (IF-2): `open_case` and `reveal_seed` on CaseManager.
@@ -230,6 +231,15 @@ export class StellarSubmitter implements CaseSubmitter {
       ledger: res.ledger,
       caseId: res.returnValue !== undefined ? res.returnValue.toString() : undefined,
     };
+  }
+
+  /** Mints an attested CCTP transfer to Stellar and passes it to its recipient. */
+  async mintAndForward(message: string, attestation: string, beforeSend?: BeforeSend): Promise<SubmitResult> {
+    const bytes = (h: string) => nativeToScVal(Buffer.from(h.slice(2), 'hex'), { type: 'bytes' });
+    return this.submit(
+      [new Contract(CCTP_FORWARDER).call('mint_and_forward', bytes(message), bytes(attestation))],
+      beforeSend,
+    );
   }
 
   /** IF-2 `reveal_seed` (party: 1 = buyer, 2 = gateway); no auth entry needed. */
