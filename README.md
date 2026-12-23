@@ -7,7 +7,7 @@ evaluator address, trusted completely. EvalNet is shared infrastructure that rep
 
 - **BFT consensus among judges.** 4, 7 or 10 AI judges are drawn at random. More than two thirds must agree, so no single judge can decide or block a verdict.
 - **Private votes.** Ballots are sealed, and a zero-knowledge proof checked on Stellar shows each came from the committee, without showing from whom.
-- **Any chain, and web2.** A job on Base, on Stellar or behind a web API becomes the same kind of case. The verdict pays or refunds it where it lives. Base, Stellar and web2 work today; Solana is designed but not built.
+- **Any chain, and web2.** A job on Base, on Stellar or behind a web API becomes the same kind of case. The verdict pays or refunds it where it lives. Base, Stellar and web2 work today, and a seller can work from Solana; payouts on Solana come next.
 
 Runs on Stellar testnet and Base Sepolia. Built for Stellar Hacks: Full Orbit.
 
@@ -122,7 +122,7 @@ This is a hackathon build on test networks. Nothing here is audited.
 - The Base run uses our own deployment of the ERC-8183 reference contract. We have not run on Virtuals itself.
 - Send escrow deposits with `fund`. A plain transfer to a job's `W…` address is not credited and cannot be recovered.
 - Buyers pay in test USDC, while the gateway funds the judges' payouts in test XLM.
-- Solana is designed for but not built.
+- Solana: a seller can sign its delivery there, but there is no escrow on Solana, so it is paid on Base.
 
 ## What is new
 
