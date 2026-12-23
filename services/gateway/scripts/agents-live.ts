@@ -24,11 +24,11 @@ import { generatePrivateKey } from 'viem/accounts';
 import { requestEvaluation } from '../src/client.js';
 import { LIVE_RUN, type LiveLane, type LiveRun, loadDeployments } from '../src/deployments.js';
 import { runTrial, sampleList, SAMPLES, type Trial } from '../src/trial.js';
+import { BOTTLE, briefOf, type JobText, openedCase } from './agents-lib.js';
 import { loadBaseEnv } from './base-env.js';
 import { actor, submitJob } from './base-lib.js';
 
 const VERDICT_TIMEOUT_MS = 50 * 60_000;
-const OPEN_TIMEOUT_MS = 5 * 60_000;
 const POLL_MS = 5_000;
 const gatewayUrl = process.env['EVALNET_GATEWAY_URL'] ?? 'http://127.0.0.1:8787';
 const walletSecret = process.env['EVALNET_WALLET_SECRET'];
@@ -41,25 +41,6 @@ const step = (lane: LiveLane, text: string, url?: string): void => {
   lane.steps.push({ text, at: new Date().toISOString(), ...(url === undefined ? {} : { url }) });
 };
 
-interface JobText {
-  title: string;
-  criteria: { id: string; text: string; pattern?: string }[];
-  work: string;
-}
-const BOTTLE: JobText = {
-  title: 'Product description for a reusable water bottle',
-  criteria: [
-    { id: 'capacity', text: 'The text states the capacity in millilitres', pattern: '[0-9]{3,4} ?ml' },
-    {
-      id: 'describes-bottle',
-      text: 'The text describes a reusable water bottle and gives at least one reason to buy it',
-    },
-  ],
-  // Has the right number and mentions bottles, so only judgement catches it.
-  work:
-    'Thirsty? Our corner shop now sells cola, lemonade and orange soda in 500 ml single-use cans. ' +
-    'Buy five and get one free, this week only. We do not sell bottles.',
-};
 const LIBRARY: JobText = {
   title: 'Short announcement of a library opening',
   criteria: [
@@ -70,18 +51,6 @@ const LIBRARY: JobText = {
     'The new Riverside Library opens on Monday at 12 Mill Street, next to the old bridge. ' +
     'It is open from 9:00 to 18:00 every weekday, and everyone is welcome to borrow books for free.',
 };
-const briefOf = (job: JobText) => ({
-  v: 1,
-  title: job.title,
-  criteria: job.criteria.map(({ id, text, pattern }) => ({
-    id,
-    text,
-    must: true,
-    ...(pattern === undefined ? { check: 'llm' } : { check: 'mech', mech_spec: { kind: 'regex', pattern } }),
-  })),
-  format: { mime: ['text/plain'], max_bytes: 4000 },
-  deadline: Math.floor(Date.now() / 1000) + 7200,
-});
 const lane = (l: Pick<LiveLane, 'id' | 'place' | 'buyer' | 'seller'>, job: JobText): LiveLane => ({
   ...l,
   title: job.title,
@@ -123,7 +92,7 @@ async function runBase(l: LiveLane): Promise<void> {
       job_ref: { chain: 'base-sepolia', contract: commerce!.toLowerCase(), job_id: jobId.toString(), submit_tx: submitTx },
     },
   );
-  const { caseId, tx } = await openedCase(res.body);
+  const { caseId, tx } = await openedCase(gatewayUrl, res.body);
   l.case_id = caseId;
   step(l, 'Case opened on Stellar for this Base job', stellarTx(tx));
 
@@ -197,7 +166,7 @@ async function runWeb2(l: LiveLane): Promise<void> {
       deliverable: { mime: 'text/plain', bytes_b64: Buffer.from(l.work).toString('base64') },
     });
     step(l, 'Buyer agent paid 0.5 USDC over HTTP (x402)');
-    const { caseId, tx } = await openedCase(answer);
+    const { caseId, tx } = await openedCase(gatewayUrl, answer);
     l.case_id = caseId;
     step(l, 'Case opened on Stellar for this web job', stellarTx(tx));
 
@@ -216,25 +185,6 @@ async function runWeb2(l: LiveLane): Promise<void> {
   } finally {
     await client.close();
   }
-}
-
-/**
- * The case of a paid request. When another case opens in the same ledger the
- * gateway answers "pending_open" and tries again by itself.
- */
-async function openedCase(body: Record<string, unknown>): Promise<{ caseId: string; tx: string }> {
-  if (typeof body['case_id'] === 'string') {
-    return { caseId: body['case_id'], tx: (body['stellar'] as { tx_hash: string }).tx_hash };
-  }
-  const requestId = body['request_id'];
-  if (typeof requestId !== 'string') throw new Error(`evaluation refused: ${JSON.stringify(body)}`);
-  for (const end = Date.now() + OPEN_TIMEOUT_MS; Date.now() < end; await sleep(POLL_MS)) {
-    const r = (await fetch(`${gatewayUrl}/v1/evaluations/${encodeURIComponent(requestId)}`)
-      .then((x) => x.json())
-      .catch(() => ({}))) as { case_id?: string; tx_hash?: string };
-    if (r.case_id !== undefined) return { caseId: r.case_id, tx: r.tx_hash! };
-  }
-  throw new Error('paid, but the case was not opened in time');
 }
 
 const sample = sampleList();

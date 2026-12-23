@@ -21,6 +21,7 @@ import {
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { baseSepolia } from 'viem/chains';
+import { checkDelivery, deliveryMemo, DeliveryRefused, namedSeller, SOLANA_RPC } from './solana.js';
 import type { JsonStore, SettlementState } from './store.js';
 
 export const commerceAbi = parseAbi([
@@ -63,6 +64,8 @@ export interface BaseJobRequest {
   contract: string;
   jobId: string;
   submitTx: string;
+  /** Solana transaction signing the delivery; needed when the job names a seller there. */
+  deliveryTx?: string;
   specHash: string;
   deliverableHash: string;
   tier: TierName;
@@ -79,6 +82,7 @@ export function createBaseGateway(opts: {
   commerce: string;
   evaluator: string;
   settlerSk: string;
+  solanaRpcUrl?: string;
   now?: () => number;
 }): BaseGateway {
   const commerce = opts.commerce as Address;
@@ -137,6 +141,26 @@ export function createBaseGateway(opts: {
       if (submitted.length !== 1) throw new JobRefused('job_ref.submit_tx did not submit this job');
       if (submitted[0]!.args.deliverable !== req.deliverableHash) {
         throw new JobRefused('the deliverable is not the one submitted on-chain');
+      }
+
+      try {
+        const seller = namedSeller(job.description);
+        if (seller === undefined) {
+          if (req.deliveryTx !== undefined) throw new JobRefused('the job names no seller on Solana');
+          return;
+        }
+        if (req.deliveryTx === undefined) {
+          throw new JobRefused('the job names a seller on Solana: job_ref.delivery_tx is required');
+        }
+        await checkDelivery({
+          rpcUrl: opts.solanaRpcUrl ?? SOLANA_RPC,
+          tx: req.deliveryTx,
+          seller,
+          memo: deliveryMemo(req.contract, req.jobId, req.deliverableHash),
+        });
+      } catch (e) {
+        if (e instanceof DeliveryRefused) throw new JobRefused(e.message);
+        throw e;
       }
     },
 

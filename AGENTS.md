@@ -44,6 +44,16 @@ EVALNET_WALLET_SECRET=$(stellar keys secret evalnet-buyer) pnpm -C services/gate
    start the nodes with `FAULTY_NODE=<x> scripts/run-nodes.sh` (node x then casts the opposite of what it judged) and add
    `--faulty-judge` to the command. Do not publish which node it was: that would tie its account to its ballots.
 
+For one job across three chains, shown in the terminal (buyer on Base, seller on Solana, judges on Stellar):
+
+```bash
+pnpm -C services/gateway cross-chain
+```
+
+   `--check` only shows both agents' accounts and what they lack: the buyer (`BASE_DEPLOYER_SK`) needs Base Sepolia ETH and
+   0.5 USDC per run, the seller (key made on first use in `.run/`) a little devnet SOL. `--bad` delivers work that does not
+   fit the brief, `--work="<text>"` delivers your own.
+
 A case takes about three to ten minutes, depending on the models.
 
 ### Environment variables
@@ -56,6 +66,7 @@ A case takes about three to ten minutes, depending on the models.
 | `X402_FACILITATOR_URL` | Payment checks and settlement |
 | `PINATA_JWT`, `IPFS_GATEWAY_URL` | Storage of encrypted content |
 | `BASE_SETTLER_SK`, `BASE_DEPLOYER_SK` | Optional: settling on Base Sepolia, and deploying there |
+| `SOLANA_RPC_URL`, `BASE_X402_FACILITATOR_URL` | Optional: other servers for checking Solana deliveries and settling payments on Base |
 | `OPENROUTER_API_KEY` or another model key | The evaluators' models |
 
 `.env`, `nodes/*.env` and `.run/` hold secrets and are ignored by git. Never print or commit them.

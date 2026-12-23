@@ -116,6 +116,8 @@ function createHarness(): Harness {
       GATEWAY_SECRET: keypair.secret(),
       PAY_TO: keypair.publicKey(),
       X402_FACILITATOR_URL: 'http://unused.test',
+      BASE_X402_FACILITATOR_URL: 'http://base-facilitator.invalid',
+      SOLANA_RPC_URL: 'http://solana.invalid',
       OZ_RELAYER_API_KEY: 'unused',
       PINATA_JWT: 'unused',
       RELAYER_ED25519_SK: '0x' + '11'.repeat(32),

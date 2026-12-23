@@ -2,6 +2,9 @@ import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { hexToBytes } from '@evalnet/evaluator';
 import { rpc } from '@stellar/stellar-sdk';
+import { HTTPFacilitatorClient } from '@x402/core/server';
+import type { Hex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
 import { loadConfig, loadEnvFile } from './config.js';
 import { createBaseGateway, settleJobs } from './base.js';
 import { loadDeployments, RECORDED_CASES } from './deployments.js';
@@ -67,6 +70,7 @@ const base =
         commerce: config.BASE_COMMERCE,
         evaluator: config.BASE_EVALUATOR,
         settlerSk: config.BASE_SETTLER_SK,
+        solanaRpcUrl: config.SOLANA_RPC_URL,
       })
     : undefined;
 
@@ -100,6 +104,13 @@ const app = buildGatewayApp({
   submitter,
   scheduler,
   base,
+  basePayments:
+    base && config.BASE_SETTLER_SK
+      ? {
+          payTo: privateKeyToAccount(config.BASE_SETTLER_SK as Hex).address,
+          facilitator: new HTTPFacilitatorClient({ url: config.BASE_X402_FACILITATOR_URL }),
+        }
+      : undefined,
   readCase: (caseId) => readCase(chain, caseId),
   trials: config.TRY_SAMPLES === '1' ? trials : undefined,
   explorer: {

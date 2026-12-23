@@ -82,6 +82,8 @@ export async function submitJob(o: {
   budget: bigint;
   expiredAt: bigint;
   onStep?: (text: string, tx: Hex) => void;
+  /** Runs when the job is funded, before the provider submits. */
+  beforeSubmit?: (jobId: bigint) => Promise<void>;
 }): Promise<{ jobId: bigint; submitTx: Hex }> {
   const { client, provider, commerce } = o;
   const C = 'AgenticCommerce';
@@ -101,6 +103,7 @@ export async function submitJob(o: {
   await client.call('TestUSDC', o.usdc, 'approve', [commerce, o.budget]);
   const funded = await client.call(C, commerce, 'fund', [jobId, '0x']);
   o.onStep?.('Buyer agent put the money in escrow', funded.transactionHash);
+  await o.beforeSubmit?.(jobId);
   const submitted = await provider.call(C, commerce, 'submit', [jobId, o.deliverableHash, '0x']);
   o.onStep?.('Seller agent delivered the work', submitted.transactionHash);
   return { jobId, submitTx: submitted.transactionHash };

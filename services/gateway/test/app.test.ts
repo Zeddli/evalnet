@@ -1,3 +1,6 @@
+import { once } from 'node:events';
+import type { AddressInfo } from 'node:net';
+import { getAddress } from 'viem';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Keypair } from '@stellar/stellar-sdk';
 import request, { type Response } from 'supertest';
@@ -14,7 +17,8 @@ import { RevealScheduler } from '../src/revealer.js';
 import { HTTPFacilitatorClient } from '@x402/core/server';
 import canonicalize from 'canonicalize';
 import { createHash } from 'node:crypto';
-import { USDC_TESTNET, TIERS } from '../src/tiers.js';
+import { requestEvaluation } from '../src/client.js';
+import { USDC_BASE, USDC_TESTNET, TIERS } from '../src/tiers.js';
 
 const kp = Keypair.random();
 const secret = kp.secret();
@@ -27,6 +31,8 @@ const config = {
   GATEWAY_SECRET: secret,
   PAY_TO: payTo,
   X402_FACILITATOR_URL: 'https://channels.openzeppelin.com/x402/testnet',
+  BASE_X402_FACILITATOR_URL: 'http://base-facilitator.invalid',
+  SOLANA_RPC_URL: 'http://solana.invalid',
   OZ_RELAYER_API_KEY: 'test-key',
   PINATA_JWT: 'test-jwt',
   RELAYER_ED25519_SK: '0x' + '11'.repeat(32),
@@ -512,6 +518,68 @@ describe('Base jobs', () => {
     }
   });
 
+  describe('paid for on Base', () => {
+    const payee = '0x' + '5e'.repeat(20);
+    const network = 'eip155:84532';
+    const buyerKey = '0x' + '11'.repeat(32);
+    const withPayments = (over: Partial<HTTPFacilitatorClient> = {}) => {
+      const settled: { payload: unknown; requirements: unknown }[] = [];
+      const facilitator = {
+        getSupported: async () => ({ kinds: [{ x402Version: 2, scheme: 'exact', network }], extensions: [], signers: {} }),
+        verify: async () => ({ isValid: true, payer: '0xbuyer' }),
+        settle: async (payload: unknown, requirements: unknown) => {
+          settled.push({ payload, requirements });
+          return { success: true, transaction: '0xpaid', network, payer: '0xbuyer' };
+        },
+        ...over,
+      } as unknown as HTTPFacilitatorClient;
+      const app = buildGatewayApp({
+        ...deps,
+        base: { checkJob: async () => {}, settle: async () => null },
+        basePayments: { payTo: payee, facilitator },
+      });
+      return { app, settled };
+    };
+    const offers = async (app: ReturnType<typeof buildGatewayApp>, body: object) => {
+      const res = await request(app).post('/v1/evaluations').send(body);
+      expect(res.status).toBe(402);
+      const header = Buffer.from(res.headers['payment-required'] as string, 'base64').toString('utf8');
+      return (JSON.parse(header) as { accepts: { network: string; amount: string; payTo: string }[] }).accepts;
+    };
+
+    it('our client signs for Base USDC, and only then the case opens', async () => {
+      const { app, settled } = withPayments();
+      const server = app.listen(0, '127.0.0.1');
+      try {
+        await once(server, 'listening');
+        const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+        const pay = (maxPayment: bigint) =>
+          requestEvaluation({ baseUrl, walletSecret: buyerKey, maxPayment }, { ...baseBody(), tier: 'low' });
+        await expect(pay(499_999n)).rejects.toThrow('refusing to pay');
+        expect(lastOpenArgs).toBeUndefined();
+        expect((await pay(500_000n)).body['status']).toBe('opened');
+      } finally {
+        server.close();
+      }
+      expect(settled).toHaveLength(1);
+      expect(settled[0]!.requirements).toMatchObject({ network, asset: USDC_BASE, amount: '500000', payTo: payee });
+      expect(settled[0]!.payload).toMatchObject({
+        payload: { authorization: { to: getAddress(payee), value: '500000' }, signature: expect.stringMatching(/^0x/) },
+      });
+    });
+
+    it('is offered for Base jobs only, next to Stellar', async () => {
+      const { app } = withPayments();
+      expect((await offers(app, baseBody())).map((a) => a.network)).toEqual(['stellar:testnet', network]);
+      expect((await offers(app, validBody())).map((a) => a.network)).toEqual(['stellar:testnet']);
+    });
+
+    it('falls back to Stellar when the Base facilitator is down', async () => {
+      const { app } = withPayments({ getSupported: () => Promise.reject(new Error('down')) });
+      expect((await offers(app, baseBody())).map((a) => a.network)).toEqual(['stellar:testnet']);
+    });
+  });
+
   it('need a lowercase address, a canonical id and the submission', async () => {
     const app = withBase(async () => {});
     const ref = baseBody().job_ref;
@@ -519,6 +587,7 @@ describe('Base jobs', () => {
       { ...ref, contract: contract.toUpperCase().replace('0X', '0x') },
       { ...ref, job_id: '07' },
       { ...ref, submit_tx: undefined },
+      { ...ref, delivery_tx: 'not base58!' },
     ]) {
       const res = await request(app)
         .post('/v1/evaluations')

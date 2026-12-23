@@ -4,6 +4,8 @@
  * Needs `anvil` and a `forge build` of adapters/base (pnpm test:base).
  */
 import { type ChildProcess, spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer as createHttpServer } from 'node:http';
 import { createServer, type AddressInfo } from 'node:net';
 import { publicKeys, signAttestation, type Attestation } from '@evalnet/attestation';
 import type { Address } from 'viem';
@@ -11,6 +13,7 @@ import { generatePrivateKey } from 'viem/accounts';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { type Actor, actor, deployLane, submitJob } from '../scripts/base-lib.js';
 import { type BaseGateway, createBaseGateway, JobRefused } from '../src/base.js';
+import { deliveryMemo, sellerTag } from '../src/solana.js';
 
 // anvil's published development accounts
 const DEPLOYER = '0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
@@ -50,12 +53,13 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => anvil?.kill());
 
-const gatewayWith = (settlerSk: string) =>
+const gatewayWith = (settlerSk: string, solanaRpcUrl?: string) =>
   createBaseGateway({
     rpcUrl,
     commerce: lane.commerce.address,
     evaluator: lane.evaluator.address,
     settlerSk,
+    solanaRpcUrl,
   });
 
 async function job(o: { description?: string; evaluator?: Address; ttl?: number } = {}) {
@@ -146,8 +150,8 @@ describe('settle', () => {
 });
 
 describe('checkJob', () => {
-  const refuses = async (req: Parameters<BaseGateway['checkJob']>[0], why: string) => {
-    const error = await gateway.checkJob(req).then(
+  const refuses = async (req: Parameters<BaseGateway['checkJob']>[0], why: string, from = gateway) => {
+    const error = await from.checkJob(req).then(
       () => undefined,
       (e: unknown) => e,
     );
@@ -181,6 +185,33 @@ describe('checkJob', () => {
     await refuses({ ...request(j), contract: lane.usdc.address.toLowerCase() }, 'job_ref.contract');
     await refuses(request(await job({ evaluator: provider.address })), "job's evaluator");
     await refuses(request(await job({ ttl: 1800 })), 'expires too soon');
+  });
+
+  it('needs the delivery signed on Solana when the job names a seller there', async () => {
+    const seller = 'Ge2pWkwUcReQTivAUFpTuazYewPEySNFfH4BPw4aBCct';
+    const j = await job({ description: `evalnet-spec:${SPEC} ${sellerTag(seller)}` });
+    const plain = await job();
+    // A Solana RPC that knows one transaction: the seller's memo for job j.
+    const memo = deliveryMemo(lane.commerce.address, j.jobId.toString(), WORK);
+    const solana = createHttpServer((_req, res) => {
+      const message = {
+        accountKeys: [{ pubkey: seller, signer: true }],
+        instructions: [{ programId: 'MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', parsed: memo }],
+      };
+      res.end(JSON.stringify({ result: { meta: { err: null }, transaction: { message } } }));
+    }).listen(0, '127.0.0.1');
+    await once(solana, 'listening');
+    try {
+      const solanaRpcUrl = `http://127.0.0.1:${(solana.address() as AddressInfo).port}`;
+      const g = gatewayWith(SETTLER, solanaRpcUrl);
+      const other = await job({ description: `evalnet-spec:${SPEC} ${sellerTag(seller)}` });
+      await g.checkJob({ ...request(j), deliveryTx: 'sig' });
+      await refuses(request(j), 'delivery_tx is required', g);
+      await refuses({ ...request(other), deliveryTx: 'sig' }, 'must carry one memo', g);
+      await refuses({ ...request(plain), deliveryTx: 'sig' }, 'names no seller', g);
+    } finally {
+      solana.close();
+    }
   });
 
   it('reports an unreachable RPC as an outage, not as a bad job', async () => {

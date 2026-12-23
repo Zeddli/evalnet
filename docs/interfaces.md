@@ -311,11 +311,16 @@ Webhook: `POST callback_url` with body `{"event": "verdict", "attestation": IF-1
 
 `job_ref.job_id` (`[A-Za-z0-9][A-Za-z0-9._:-]{0,63}`) names one evaluation: repeating a request returns the same evaluation without charging again, reusing the id for other content is `bad_request`. For these web2 jobs `job_ref.contract` on-chain is always the gateway's configured `PUBLIC_ORIGIN`.
 
-**Base jobs (ERC-8183).** `job_ref = {chain: "base-sepolia", contract, job_id, submit_tx}`: the lowercase address of our commerce contract, the decimal job id, and the transaction in which the provider submitted. Before asking for payment the gateway checks on-chain that:
+**Base jobs (ERC-8183).** `job_ref = {chain: "base-sepolia", contract, job_id, submit_tx, delivery_tx?}`: the lowercase address of our commerce contract, the decimal job id, and the transaction in which the provider submitted. Before asking for payment the gateway checks on-chain that:
 - the job is `Submitted` and names our `EvalNetEvaluator` as evaluator;
 - its `description` contains `evalnet-spec:<spec_hash>` exactly once (`spec_hash` as in IF-4). The client writes it when creating the job, so nobody can have the work judged against another brief;
 - `submit_tx` submitted exactly this deliverable's hash;
-- `expiredAt` leaves time for every phase of the tier plus 10 minutes.
+- `expiredAt` leaves time for every phase of the tier plus 10 minutes;
+- if the `description` contains `evalnet-seller:solana-devnet:<address>`, the seller works from Solana: see below.
+
+The `402` for a Base job offers a second way to pay: USDC on Base Sepolia (network `eip155:84532`, 6 decimals, so low is `500000`), to the gateway's settler account. If the Base facilitator is down, only Stellar is offered.
+
+**Sellers on Solana.** The client names the seller's Solana address in the job's `description`, exactly once. The seller then signs its delivery on Solana devnet: a transaction with one SPL Memo instruction (program `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`) whose text is `evalnet-delivery:base-sepolia:<contract>:<job_id>:<deliverable_hash>`. `job_ref.delivery_tx` is its signature (base58). The gateway requires that the transaction is finalized, succeeded, was signed by the named address and carries exactly this memo. The escrow stays on Base, so the seller also needs a Base account, which submits there and receives the payout. No verdict is checked on Solana.
 
 One evaluation is ever sold per Base job, whoever pays. Once the verdict is signed the gateway calls `EvalNetEvaluator.settle` (up to 6 attempts with backoff), and `GET /v1/evaluations/:case_id` adds `settlement: {state: "pending"|"settled"|"failed", tx_hash?}`. Anyone holding the attestation can also call `settle` themselves.
 

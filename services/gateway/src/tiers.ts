@@ -42,6 +42,13 @@ export function tierName(code: number): TierName {
 /** Testnet USDC SAC (Stellar x402 docs, "Supported Assets"). */
 export const USDC_TESTNET = 'CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA';
 
+/** x402 on Base Sepolia, offered for Base jobs. */
+export const BASE_NETWORK = 'eip155:84532';
+/** Circle's USDC on Base Sepolia. */
+export const USDC_BASE = '0x036CbD53842c5426634e7929541eC2318f3dCF7e';
+/** A tier's fee on Base, where USDC has 6 decimals instead of 7. */
+export const feeOnBase = (tier: TierName): string => (BigInt(TIERS[tier].feeBaseUnits) / 10n).toString();
+
 /** IF-6 request body for POST /v1/evaluations. Brief schema comes from @evalnet/evaluator (IF-5). */
 export const evaluationRequestSchema = z
   .object({
@@ -63,6 +70,8 @@ export const evaluationRequestSchema = z
           job_id: z.string().regex(/^(0|[1-9][0-9]{0,76})$/, 'decimal job id expected'),
           /** Transaction in which the provider submitted the deliverable. */
           submit_tx: z.string().regex(/^0x[0-9a-f]{64}$/),
+          /** Solana transaction that signs the delivery, when the seller works from there. */
+          delivery_tx: z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{64,88}$/, 'base58 signature expected').optional(),
         })
         .strict(),
       z

@@ -90,6 +90,7 @@ An earlier run had two faulty judges: that one, and one we set to cast the oppos
 than a committee of four can absorb, so its good deliveries were not approved.
 
 **Not shown live yet:** cancelled cases are covered by contract tests only, and only the 4-judge committee has run live.
+A seller on Solana, and paying our fee on Base, are built and tested locally.
 
 ## What you have to trust
 

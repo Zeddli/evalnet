@@ -10,6 +10,7 @@ import {
   type RouteConfig,
   withPrivateCacheControl,
 } from '@x402/core/server';
+import { ExactEvmScheme } from '@x402/evm/exact/server';
 import { ExactStellarScheme } from '@x402/stellar/exact/server';
 import { ExpressAdapter, x402HTTPResourceServer, x402ResourceServer } from '@x402/express';
 import {
@@ -20,6 +21,9 @@ import {
   DEFAULT_TIER,
   type TierName,
   type EvaluationRequest,
+  BASE_NETWORK,
+  USDC_BASE,
+  feeOnBase,
 } from './tiers.js';
 import { Chain, publicKeys } from '@evalnet/attestation';
 import { buildEnvelope, deliverableHashOf, sealContent, specHashOf } from '@evalnet/evaluator';
@@ -59,6 +63,8 @@ import type { Config } from './config.js';
 
 const BODY_LIMIT = '2mb';
 
+type PaymentOption = Extract<RouteConfig['accepts'], unknown[]>[number];
+
 export interface GatewayDeps {
   config: Config;
   store: JsonStore;
@@ -73,6 +79,8 @@ export interface GatewayDeps {
   syncFacilitator?: boolean;
   /** Base Sepolia lane; absent = evaluations of Base jobs are refused. */
   base?: BaseGateway;
+  /** Lets Base jobs be paid for in USDC on Base; absent = Stellar only. */
+  basePayments?: { payTo: string; facilitator: HTTPFacilitatorClient };
   /** Dashboard, case histories and on-chain checks of attestations. */
   explorer?: Omit<ExplorerDeps, 'live'> & Pick<VerifyDeps, 'caseManagers' | 'readCase'>;
   /** Sample jobs of the "Try a case" page; absent = off. */
@@ -115,7 +123,7 @@ function sendError(res: Response, code: string, message: string, status: number)
  * the route config uses a DynamicPrice callback reading the parsed body via
  * the Express adapter. Default tier: medium.
  */
-function tierPrice(context: { adapter: unknown }): { asset: string; amount: string } {
+function tierOf(context: { adapter: unknown }): TierName {
   const adapter = context.adapter as AdapterWithBody;
   let tier: unknown;
   try {
@@ -124,10 +132,12 @@ function tierPrice(context: { adapter: unknown }): { asset: string; amount: stri
   } catch {
     tier = undefined;
   }
-  const name: TierName =
-    tier === 'low' || tier === 'medium' || tier === 'high' ? tier : DEFAULT_TIER;
-  return { asset: USDC_TESTNET, amount: TIERS[name].feeBaseUnits };
+  return tier === 'low' || tier === 'medium' || tier === 'high' ? tier : DEFAULT_TIER;
 }
+const tierPrice = (context: { adapter: unknown }) => ({
+  asset: USDC_TESTNET,
+  amount: TIERS[tierOf(context)].feeBaseUnits,
+});
 
 export function buildGatewayApp(deps: GatewayDeps): Express {
   const { config, store } = deps;
@@ -149,42 +159,76 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
       },
     });
 
-  const x402Server = new x402ResourceServer(facilitator).register(
-    'stellar:testnet',
-    new ExactStellarScheme(),
-  );
-
-  const routeConfig: RouteConfig = {
-    accepts: [
-      {
-        scheme: 'exact',
-        // DynamicPrice: per-tier USDC base units from the request body.
-        price: tierPrice as unknown as string,
-        network: 'stellar:testnet',
-        payTo: config.PAY_TO,
-        maxTimeoutSeconds: 60,
-      },
-    ],
-    description: 'EvalNet evaluation request (opens a CaseManager case on Stellar testnet)',
-    mimeType: 'application/json',
+  const onStellar: PaymentOption = {
+    scheme: 'exact',
+    // DynamicPrice: per-tier USDC base units from the request body.
+    price: tierPrice as unknown as string,
+    network: 'stellar:testnet',
+    payTo: config.PAY_TO,
+    maxTimeoutSeconds: 60,
   };
-
   // Explicit payment flow instead of paymentMiddleware (settle BEFORE the
   // handler runs — see file comment).
-  const httpServer = new x402HTTPResourceServer(x402Server, {
-    'POST /v1/evaluations': routeConfig,
-  });
-
-  let initPromise: Promise<void> | undefined;
-  const ensureInit = async (): Promise<void> => {
-    if (!initPromise) {
-      initPromise = httpServer.initialize().catch((err: unknown) => {
+  const paymentServer = (x402Server: x402ResourceServer, accepts: PaymentOption[]) => {
+    const server = new x402HTTPResourceServer(x402Server, {
+      'POST /v1/evaluations': {
+        accepts,
+        description: 'EvalNet evaluation request (opens a CaseManager case on Stellar testnet)',
+        mimeType: 'application/json',
+      },
+    });
+    let initPromise: Promise<void> | undefined;
+    const init = (): Promise<void> => {
+      initPromise ??= server.initialize().catch((err: unknown) => {
         initPromise = undefined; // allow a later request to retry /supported
         throw err;
       });
-    }
-    return initPromise;
+      return initPromise;
+    };
+    return { server, init };
   };
+  const stellarPayments = paymentServer(
+    new x402ResourceServer(facilitator).register('stellar:testnet', new ExactStellarScheme()),
+    [onStellar],
+  );
+  // Separate, so that an outage of the Base facilitator cannot stop the rest.
+  const { basePayments } = deps;
+  const eitherPayments =
+    basePayments &&
+    paymentServer(
+      new x402ResourceServer([facilitator, basePayments.facilitator])
+        .register('stellar:testnet', new ExactStellarScheme())
+        .register(BASE_NETWORK, new ExactEvmScheme()),
+      [
+        onStellar,
+        {
+          ...onStellar,
+          price: ((context: { adapter: unknown }) => ({
+            asset: USDC_BASE,
+            amount: feeOnBase(tierOf(context)),
+            // EIP-712 domain of the token, which the payer signs for.
+            extra: { name: 'USDC', version: '2' },
+          })) as unknown as string,
+          network: BASE_NETWORK,
+          payTo: basePayments.payTo,
+        },
+      ],
+    );
+
+  /** Base jobs can also be paid for on Base. */
+  async function paymentsFor(parsed: ParsedEvaluation) {
+    const sync = deps.syncFacilitator ?? true;
+    if (eitherPayments && parsed.job_ref?.chain === 'base-sepolia') {
+      try {
+        if (sync) await eitherPayments.init();
+        return eitherPayments.server;
+      } catch (e) {
+        console.warn(`payments on Base are unavailable: ${(e as Error).message}`);
+      }
+    }
+    if (sync) await stellarPayments.init();
+    return stellarPayments.server;
+  }
 
   const app = express();
   app.disable('x-powered-by');
@@ -411,7 +455,7 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
     };
 
     try {
-      if (deps.syncFacilitator ?? true) await ensureInit();
+      const httpServer = await paymentsFor(parsed);
       const result: HTTPProcessResult = await httpServer.processHTTPRequest(context);
       if (result.type === 'no-payment-required') {
         // The route config always matches POST /v1/evaluations; defensive.
@@ -477,6 +521,7 @@ export function buildGatewayApp(deps: GatewayDeps): Express {
         contract: ref.contract,
         jobId: ref.job_id,
         submitTx: ref.submit_tx,
+        deliveryTx: ref.delivery_tx,
         specHash: specHashOf(parsed.brief),
         deliverableHash: deliverableHashOf(Buffer.from(parsed.deliverable.bytes_b64, 'base64')),
         tier: parsed.tier ?? DEFAULT_TIER,
