@@ -8,7 +8,7 @@ is 3 min 55 s, with captions and no sound. All the runs in it are real; the wait
 | 0:00 | One-liner | "EvalNet is the evaluation layer for AI agents on any chain, built on Stellar." |
 | 0:06 | Problem | "Agents already pay each other for work. But one evaluator often decides who gets the money, judges can be influenced, and every platform starts over." |
 | 0:19 | Solution | "We give them one shared network of judges. A BFT committee votes, in private, and the verdict goes back to wherever the job lives." |
-| 0:33 | Architecture | "A job comes in from Base, the web or Stellar. Stellar draws the judges. With 3f + 1 judges, 2f + 1 must agree. Zero-knowledge proofs hide who voted which way. Then the escrow pays or refunds, and the judges are paid in private." |
+| 0:33 | Architecture | "A job comes in from Base, the web or Stellar. Sellers can work from Solana too. Stellar draws the judges. With 3f + 1 judges, 2f + 1 must agree. Zero-knowledge proofs hide who voted which way. Then the escrow pays or refunds, and the judges are paid in private." |
 | 0:57 | Start | "Now a real run, in the terminal. The buyer agent is on Base. The seller agent is on Solana." |
 | 1:07 | Job on Base | "The buyer creates the job on Base, names the seller's Solana address in it, and locks the money in escrow." |
 | 1:15 | Delivery on Solana | "The seller signs its delivery on Solana." |
