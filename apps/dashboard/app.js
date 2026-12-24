@@ -112,7 +112,7 @@ async function casesPage() {
     h(
       'p',
       { class: 'muted' },
-      'Each case is one delivery from an agent on Base, Stellar or the web. A randomly drawn committee of AI judges ' +
+      'Each case is one delivery from an agent on Base, Solana, Stellar or the web. A randomly drawn committee of AI judges ' +
         'votes on it in secret, and Stellar counts the votes. Every case below ran on testnet.',
     ),
     h('p', null, h('a', { href: '#/live' }, 'See agents in three places use it at once')),

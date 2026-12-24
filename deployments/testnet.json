@@ -546,6 +546,18 @@
       "stellar_finalize_tx": "1db14f5b821470dd5c7945243107f7bcd31bfe221e9a47c38e00abe9edc7c37f",
       "settle_tx": "a6fddcce17ce250b16b8ca03f8e32c17ad9d9a6dfc69e659424ded38301c9fc0",
       "note": "1 USDC in escrow on Stellar; the seller received 1 USDC on Stellar."
+    },
+    {
+      "job_id": "6",
+      "case_id": "6384343",
+      "result": "PASS 3-1",
+      "seller_chain": "stellar-testnet",
+      "create_tx": "12e620e686b9103913e455a3383529495935d0d38531a2f23775ad408cb82bb0",
+      "submit_tx": "08b426c98e418a903f962e8e7cc3456b18b782f6b6aea02c1fe369370cb7bae3",
+      "stellar_open_tx": "dcfd3cf7c5be78a6e62fade4b113d3fbfa0f19abed2d3904d6fe0002dcef392b",
+      "stellar_finalize_tx": "268cf0dfff47edf2b4647870f0fc6c68b852de5f6d28d0969d5838029c65dd6d",
+      "settle_tx": "efcbc2ac5890d30dc140286822bb4d9fc43275edefc424dbec94f82fc731ab5e",
+      "note": "1 USDC in escrow on Stellar; the seller received 1 USDC on Stellar."
     }
   ]
 }

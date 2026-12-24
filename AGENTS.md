@@ -51,7 +51,8 @@ For one job across chains, shown in the terminal:
 pnpm -C services/gateway cross-chain --buyer=base --seller=solana
 ```
 
-Both sides take `base`, `stellar` or `solana`; these two are the defaults. The money waits in an escrow on the buyer's chain.
+Both sides take `base`, `stellar` or `solana`; these two are the defaults. The money waits in an escrow on the buyer's chain. The output names each step,
+and repeats the draw of the judges on your computer from the seed on Stellar.
 
 `--check` only shows both agents' accounts and what they lack: a buyer needs
 1.5 USDC per run (1 for the seller, 0.5 for EvalNet) and gas on its chain. Its key is `BASE_DEPLOYER_SK` on Base, the Stellar CLI

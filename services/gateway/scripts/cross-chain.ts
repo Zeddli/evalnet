@@ -12,11 +12,12 @@
  * that does not fit the brief; --work delivers your own text.
  */
 import { setTimeout as sleep } from 'node:timers/promises';
-import { deliverableHashOf } from '@evalnet/evaluator';
+import { deliverableHashOf, specHashOf } from '@evalnet/evaluator';
 import { formatUnits } from 'viem';
 import { requestEvaluation } from '../src/client.js';
 import { CHAIN_NAMES, type JobChain, txUrl } from '../src/lanes.js';
 import { BOTTLE, briefOf, openedCase } from './agents-lib.js';
+import { redraw } from './draw-lib.js';
 import { BUDGET, buyerOn, type Place, PLACES, sellerOn } from './chains-lib.js';
 
 const VERDICT_TIMEOUT_MS = 50 * 60_000;
@@ -44,7 +45,8 @@ const [HERE, THERE] = [PLACES[buyerPlace], PLACES[sellerPlace]];
 const text = ownWork ?? (args.includes('--bad') ? BOTTLE.work : GOOD_WORK);
 
 const paint = (code: number, s: string): string => (process.stdout.isTTY ? `\x1b[${code}m${s}\x1b[0m` : s);
-const [bold, dim, red, green, yellow] = [1, 2, 31, 32, 33].map((c) => (s: string) => paint(c, s)) as [
+const [bold, dim, red, green, yellow, cyan] = [1, 2, 31, 32, 33, 36].map((c) => (s: string) => paint(c, s)) as [
+  (s: string) => string,
   (s: string) => string,
   (s: string) => string,
   (s: string) => string,
@@ -58,6 +60,12 @@ function say(chain: JobChain | '', line: string, tx?: string): void {
   if (tx !== undefined && chain !== '') console.log(`${' '.repeat(10 + CHAIN_WIDTH)}${dim(txUrl(chain, tx))}`);
 }
 const STELLAR = 'stellar-testnet';
+let stages = 0;
+/** Announces the next part of the protocol, once. */
+function stage(title: string, how: string): void {
+  console.log(`\n${bold(cyan(`${++stages}. ${title}`))}\n   ${dim(how)}`);
+}
+const short = (s: string): string => `${s.slice(0, 8)}…${s.slice(-4)}`;
 
 const gatewayUrl = process.env['EVALNET_GATEWAY_URL'] ?? 'http://127.0.0.1:8787';
 const [buyer, seller] = await Promise.all([buyerOn(buyerPlace), sellerOn(sellerPlace)]);
@@ -80,12 +88,15 @@ console.log(`\n${bold('Job')}   ${brief.title}`);
 for (const c of brief.criteria) console.log(`      - ${c.text}`);
 console.log(`${bold('Work')}  ${text}\n`);
 
+const deliverableHash = deliverableHashOf(work);
+stage(`Escrow on ${CHAIN_NAMES[HERE]}`, 'Only a verdict moves this money. Without one, it goes back to the buyer after the deadline.');
 const job_ref = await buyer.order({
   brief,
-  deliverableHash: deliverableHashOf(work),
+  deliverableHash,
   seller: { place: sellerPlace, agent: seller },
   onStep: say,
 });
+stage('The buyer asks EvalNet for a verdict', 'EvalNet answers "402 Payment Required". The agent pays by itself and gets a case.');
 const answer = await requestEvaluation(
   { baseUrl: gatewayUrl, walletSecret: buyer.walletSecret, maxPayment: buyer.maxPayment },
   { brief, deliverable: { mime: 'text/plain', bytes_b64: work.toString('base64') }, tier: 'low', job_ref },
@@ -93,9 +104,16 @@ const answer = await requestEvaluation(
 const { caseId, tx } = await openedCase(gatewayUrl, answer.body);
 say(HERE, 'Buyer agent paid EvalNet 0.5 USDC (x402)');
 say(STELLAR, `EvalNet checked the job on ${CHAIN_NAMES[HERE]} and opened case ${caseId}`, tx);
+say('', `Brief ${short(specHashOf(brief))} and work ${short(deliverableHash)}: only their hashes are on-chain, the text is encrypted`);
 
+const SETTLED_BY: Record<JobChain, string> = {
+  'stellar-testnet': 'The escrow contract reads the verdict from the voting contract itself. No oracle, no signature.',
+  'solana-devnet': "Solana cannot read Stellar, so the escrow program checks EvalNet's signature on the verdict.",
+  'base-sepolia': "Base cannot read Stellar, so the evaluator contract checks EvalNet's signature on the verdict.",
+};
 interface CaseView {
-  events?: { type: string; tx: string; vote?: number }[];
+  members?: string[];
+  events?: { type: string; tx: string; vote?: number; nullifier?: string }[];
   approve?: number;
   reject?: number;
 }
@@ -104,28 +122,52 @@ const get = async <T>(path: string): Promise<Partial<T>> =>
     .then((r) => r.json())
     .catch(() => ({}))) as Partial<T>;
 
-let shown = '';
+const seen = new Set<string>();
 let decided = false;
-/** Prints what changed on Stellar since the last call. */
-function follow(c: CaseView): void {
+
+/** Shows who was drawn, and checks it against the seed on this computer. */
+async function showDraw(members: string[], tx: string): Promise<void> {
+  const { seed, eligible, seats } = await redraw(caseId);
+  stage('A random draw that anyone can check', 'The seed mixes two salts, committed before the draw, with the randomness of the network.');
+  say(STELLAR, `Seed ${seed}`, tx);
+  say(STELLAR, `${eligible} judges registered, 4 seats. Drawn by stake, at most one per AI model family:`);
+  seats.forEach((j, i) => say('', `  ${i + 1}  ${j.address.slice(0, 6)}…${j.address.slice(-4)}  ${j.family}`));
+  if (seats.map((j) => j.address).join() !== members.join()) throw new Error('the draw does not match its seed');
+  say('', green('Drawn again on this computer from the same seed: same judges, same order'));
+}
+
+/** Prints what happened on Stellar since the last call. */
+async function follow(c: CaseView): Promise<void> {
   const events = c.events ?? [];
-  const count = (type: string): number => events.filter((e) => e.type === type).length;
-  const votes = events.filter((e) => e.type === 'revealed').map((e) => (e.vote === 1 ? green('approve') : red('reject')));
-  const [bonds, sealed] = [count('bonded'), count('committed')];
-  let line = '';
-  if (sealed > 0) {
-    const seats = [...votes, ...Array<string>(sealed - votes.length).fill(yellow('sealed'))];
-    while (seats.length < 4) seats.push(dim('waiting'));
-    line = `Votes  ${seats.join('  ')}`;
-  } else if (bonds > 0) line = `${bonds} of 4 judges posted a bond`;
-  else if (count('selected') > 0) line = 'Four judges drawn at random';
-  if (line !== '' && line !== shown) say(STELLAR, line);
-  shown = line || shown;
+  for (const e of events) {
+    const nth = (type: string): number => [...seen].filter((k) => k.startsWith(type)).length + 1;
+    const key = `${e.type} ${e.tx}`;
+    if (seen.has(key)) continue;
+    if (e.type === 'selected') {
+      if (c.members === undefined) return;
+      await showDraw(c.members, e.tx);
+      stage('Every judge puts up a bond', 'A judge that ends up in the minority, or never opens its vote, loses it.');
+    } else if (e.type === 'bonded') {
+      say(STELLAR, `${nth('bonded')} of 4 judges posted a bond`);
+    } else if (e.type === 'committed') {
+      if (nth('committed') === 1) {
+        stage('Secret ballots', 'A zero-knowledge proof shows that a drawn judge voted, once, but not which judge.');
+      }
+      say(STELLAR, `Ballot ${short(e.nullifier ?? '')}  ${yellow('sealed')}, proof checked by the contract`);
+    } else if (e.type === 'revealed') {
+      if (nth('revealed') === 1) {
+        stage('BFT count', '4 = 3f + 1 judges, and 3 = 2f + 1 votes decide. So one judge can be wrong, offline or bribed.');
+      }
+      say(STELLAR, `Ballot ${short(e.nullifier ?? '')}  ${e.vote === 1 ? green('approve') : red('reject')}`);
+    }
+    seen.add(key);
+  }
   const verdict = events.find((e) => e.type === 'verdict');
   if (verdict === undefined || decided || c.approve === undefined || c.reject === undefined) return;
   decided = true;
   const result = c.approve >= 3 ? green('PASS') : c.reject >= 3 ? red('FAIL') : yellow('NO MAJORITY');
   say(STELLAR, `Verdict: ${result}, ${c.approve} approve and ${c.reject} reject (3 of 4 needed)`, verdict.tx);
+  stage(`Settlement on ${CHAIN_NAMES[HERE]}`, SETTLED_BY[HERE]);
 }
 
 interface Evaluation {
@@ -137,12 +179,13 @@ interface Evaluation {
 
 /** The money's way from the escrow to the seller's chain. */
 async function followPayout(): Promise<void> {
+  stage('Payout through Circle CCTP', `The USDC is burned on ${CHAIN_NAMES[HERE]} and minted on ${CHAIN_NAMES[THERE]}. The address was fixed when the job was made.`);
   let burned = false;
   for (const end = Date.now() + PAYOUT_TIMEOUT_MS; Date.now() < end; await sleep(POLL_MS)) {
     const { payout } = await get<Evaluation>(`/v1/evaluations/${caseId}`);
     if (payout?.state === 'failed') break;
     if (payout?.state !== 'burned' && payout?.state !== 'delivered') continue;
-    if (!burned) say(HERE, `USDC sent to ${CHAIN_NAMES[THERE]} through Circle CCTP`, payout.burn_tx);
+    if (!burned) say(HERE, `USDC burned on ${CHAIN_NAMES[HERE]}, for the seller on ${CHAIN_NAMES[THERE]}`, payout.burn_tx);
     burned = true;
     if (payout.state !== 'delivered') continue;
     // The balance can lag behind the transaction by a few seconds.
@@ -158,10 +201,10 @@ async function followPayout(): Promise<void> {
 }
 
 for (const end = Date.now() + VERDICT_TIMEOUT_MS; Date.now() < end; await sleep(POLL_MS)) {
-  follow(await get<CaseView>(`/v1/cases/${caseId}`));
+  await follow(await get<CaseView>(`/v1/cases/${caseId}`));
   const status = await get<Evaluation>(`/v1/evaluations/${caseId}`);
   if (status.settlement?.state === 'settled') {
-    follow(await get<CaseView>(`/v1/cases/${caseId}`));
+    await follow(await get<CaseView>(`/v1/cases/${caseId}`));
     const passed = status.outcome === 'PASS';
     const amount = `${formatUnits(BUDGET, 6)} USDC`;
     say(

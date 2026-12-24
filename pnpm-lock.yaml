@@ -194,6 +194,9 @@ importers:
       '@eslint/js':
         specifier: ^10.0.1
         version: 10.0.1(eslint@10.17.0)
+      '@evalnet/zk':
+        specifier: workspace:*
+        version: link:../../packages/zk
       '@solana-program/memo':
         specifier: 0.16.0
         version: 0.16.0(@solana/kit@8.7.0(typescript@5.9.3))

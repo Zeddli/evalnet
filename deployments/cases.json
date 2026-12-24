@@ -1,9 +1,9 @@
 {
  "next": {
-  "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX": 6409861,
-  "CAEWUEFGE3LT2RAIUSCB2QDCEIIIKUOX2N5P34QTYSNBV6B56Y6LKKZF": 6409861,
-  "CDGAFL4DGQEG7ZE3KNGQO3J6AI5BRUSLI7M7G4UOASGTE6SRYIIPSL4B": 6409861,
-  "CCHNZTMQQGJLEQYNDYDJWRYROMJXR266TDSOPLPMQBR64ZSIWM4U7QUC": 6409861
+  "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX": 6410140,
+  "CAEWUEFGE3LT2RAIUSCB2QDCEIIIKUOX2N5P34QTYSNBV6B56Y6LKKZF": 6410141,
+  "CDGAFL4DGQEG7ZE3KNGQO3J6AI5BRUSLI7M7G4UOASGTE6SRYIIPSL4B": 6410141,
+  "CCHNZTMQQGJLEQYNDYDJWRYROMJXR266TDSOPLPMQBR64ZSIWM4U7QUC": 6410141
  },
  "cases": {
   "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX/6384315": {
@@ -5735,6 +5735,13 @@
      "ledger": 6409861,
      "tx": "2fcb3dcadcdb735b7e86425231edce60efa0e3046a960e1aedc757aadb6782db",
      "nullifier": "0x10836b152b814df3c01d986ea6ab637b5fbb8d95ac22a6905c473de95355f655"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-24T00:42:48Z",
+     "ledger": 6409862,
+     "tx": "651e609947d0fd4babfcdee2fff21b9db680ac28465ea43295cc85af3f490194",
+     "nullifier": "0x1e818b060583a7b49b0eea912e50054fa7f337b72cf146e3f9d689cf04aee7fa"
     }
    ],
    "job_ref": {
@@ -5909,6 +5916,27 @@
      "at": "2026-12-24T00:42:13Z",
      "ledger": 6409855,
      "tx": "1db14f5b821470dd5c7945243107f7bcd31bfe221e9a47c38e00abe9edc7c37f"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-24T00:42:58Z",
+     "ledger": 6409864,
+     "tx": "8408f15f039225f3331b52b0729580087e5b3d68d3582342933b031788047f50",
+     "nullifier": "0x2ac74f1888cceba7928146da4837e85008da3e1cd4db619c30f88ac2df075a6d"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-24T00:43:08Z",
+     "ledger": 6409866,
+     "tx": "3a629ef1ee00c9d012d90c01c7054a6040b1295abe35cf867b8d586f9715b2ed",
+     "nullifier": "0x19c44b921ed4422f2f73e211d107728eeb78db9497cb209513f794dc03f37ee3"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-24T00:43:23Z",
+     "ledger": 6409869,
+     "tx": "b065bd308f81a6cec27fcae077f54564b34b4397ce0868c959ecd0e666bf00e0",
+     "nullifier": "0x0a5a0b115efc263176e3ac5175188dff0133902426631861e541a974adeb9ed0"
     }
    ],
    "job_ref": {
@@ -5964,6 +5992,383 @@
     {
      "label": "Escrow settled",
      "url": "https://stellar.expert/explorer/testnet/tx/a6fddcce17ce250b16b8ca03f8e32c17ad9d9a6dfc69e659424ded38301c9fc0"
+    }
+   ]
+  },
+  "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX/6384343": {
+   "case_id": "6384343",
+   "contract": "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX",
+   "members": [
+    "GAFP3HBDTJGP2PBNJUZ7AK7KJBPEFNBE7FSJ5DJWO5EJCNINCUSBYXQH",
+    "GBIJNGY44RO2H5JUWGZCDEIC3E2HQIR3RYWMK5QZ54CPNB3L3VJZIFKX",
+    "GDS2CUJO5C6GPUHGS3WECYZU2PTRPVDNY2AWRPJYU2QMOQVDIUXW2XUQ",
+    "GBI7J7KVSTLBKDXQFHGCWSUFS3LSPRM3D6ZPJNSR4R444EFOCMH7NRAQ"
+   ],
+   "phase": "Finalized",
+   "events": [
+    {
+     "type": "opened",
+     "at": "2026-12-24T01:01:28Z",
+     "ledger": 6410086,
+     "tx": "dcfd3cf7c5be78a6e62fade4b113d3fbfa0f19abed2d3904d6fe0002dcef392b"
+    },
+    {
+     "type": "selected",
+     "at": "2026-12-24T01:01:43Z",
+     "ledger": 6410089,
+     "tx": "6c0b80b44b74ee3f8cc94bc0df16018158c9262e57dba08e1a2d27a9916840b4"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-24T01:01:48Z",
+     "ledger": 6410090,
+     "tx": "3908237bc4bb7c8f60c7a9f45be0250ebc77d2c6912e435387eace02fbc09b75",
+     "operator": "GBIJNGY44RO2H5JUWGZCDEIC3E2HQIR3RYWMK5QZ54CPNB3L3VJZIFKX"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-24T01:01:53Z",
+     "ledger": 6410091,
+     "tx": "b3a83650eec69cd368c85cb0ceda3449e0b135cfcff71b111098692974020f36",
+     "operator": "GDS2CUJO5C6GPUHGS3WECYZU2PTRPVDNY2AWRPJYU2QMOQVDIUXW2XUQ"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-24T01:01:58Z",
+     "ledger": 6410092,
+     "tx": "54d1cfc7b3dceb20aaba7ac6411fe86bd3a5cd81478fbd7f5ee86c65eb1c71ee",
+     "operator": "GBI7J7KVSTLBKDXQFHGCWSUFS3LSPRM3D6ZPJNSR4R444EFOCMH7NRAQ"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-24T01:02:08Z",
+     "ledger": 6410094,
+     "tx": "4ac0b4c41d22e29c03a02ff6c8c1fa452f45c042a85b1e50a960405912ced444",
+     "operator": "GAFP3HBDTJGP2PBNJUZ7AK7KJBPEFNBE7FSJ5DJWO5EJCNINCUSBYXQH"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-24T01:02:33Z",
+     "ledger": 6410099,
+     "tx": "703358990243e14403527a588d3827d0f31f7eb30b76d014dc6b726d4a57ad1e",
+     "nullifier": "0x00ae80e0b5b8449fb011298745854454bc7989a56618619aa8244d44e2a661cd"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-24T01:02:38Z",
+     "ledger": 6410100,
+     "tx": "c9046fe2fc5b78039ce134715b054ae8487394fd2a3d942c04a653624ff49c53",
+     "nullifier": "0x29551d752480cb4e7a7744cee2353c0343b9a5c089c04b1cacc3e4d724fcda80"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-24T01:02:53Z",
+     "ledger": 6410103,
+     "tx": "53171dd7c01d95439ba8bc673a96c4917b9b97838f69d94e6a957c1c86469544",
+     "nullifier": "0x2b8ee46b208533b3193c732bd449acb70aa41188758a952bf67774ba0c86dda1"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-24T01:04:03Z",
+     "ledger": 6410117,
+     "tx": "cdcc69590f66791762c12dcb4cae7752a378889e318bce6732e89d21220257c3",
+     "nullifier": "0x100e3bc95de40a5d370127fea72e8c29e6aca210bcd2d8b642d7b814da93ae1a"
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-24T01:04:23Z",
+     "ledger": 6410121,
+     "tx": "ad4af3741c359d53c698a7b330f1f1c3388131a09237cc6010b9e4196420f9ca",
+     "nullifier": "0x29551d752480cb4e7a7744cee2353c0343b9a5c089c04b1cacc3e4d724fcda80",
+     "vote": 1
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-24T01:04:33Z",
+     "ledger": 6410123,
+     "tx": "548b04adb8892d1b0020ebb6d36c265d1c19f507a4ec29f686e01ebe6bf91386",
+     "nullifier": "0x100e3bc95de40a5d370127fea72e8c29e6aca210bcd2d8b642d7b814da93ae1a",
+     "vote": 1
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-24T01:04:43Z",
+     "ledger": 6410125,
+     "tx": "7394ddabf9ae3b71a9171c6f42f0f4f270232d4ef91dea7c7aa94463f7b15ab6",
+     "nullifier": "0x00ae80e0b5b8449fb011298745854454bc7989a56618619aa8244d44e2a661cd",
+     "vote": 0
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-24T01:04:53Z",
+     "ledger": 6410127,
+     "tx": "64269ed2740399ee7a7b96cd75ca1508c80cd5c886d5ed1cb6fee92cd81a58bc",
+     "nullifier": "0x2b8ee46b208533b3193c732bd449acb70aa41188758a952bf67774ba0c86dda1",
+     "vote": 1
+    },
+    {
+     "type": "verdict",
+     "at": "2026-12-24T01:04:58Z",
+     "ledger": 6410128,
+     "tx": "268cf0dfff47edf2b4647870f0fc6c68b852de5f6d28d0969d5838029c65dd6d"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-24T01:05:13Z",
+     "ledger": 6410131,
+     "tx": "050b1223eaa220c981dc6e99fc9976f86a24559b8a30393889b488174cfa29c4",
+     "nullifier": "0x29551d752480cb4e7a7744cee2353c0343b9a5c089c04b1cacc3e4d724fcda80"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-24T01:05:38Z",
+     "ledger": 6410136,
+     "tx": "ab1ac92120217fa1c1d58e0c84240c8a87db5f5ccf1e9b38e947ee7ac592fe4f",
+     "nullifier": "0x2b8ee46b208533b3193c732bd449acb70aa41188758a952bf67774ba0c86dda1"
+    }
+   ],
+   "job_ref": {
+    "chain": 1,
+    "contract": "CDWBAGXVXV6JERYZR2ME6N2ZIZV6YKNQFEIPTRBNQI6LFMNZ6HDQSC7V",
+    "job_id": "6"
+   },
+   "tier": 1,
+   "outcome": 1,
+   "approve": 3,
+   "reject": 1,
+   "abstain": 0,
+   "attestation": {
+    "v": 1,
+    "case_id": "6384343",
+    "job_ref": {
+     "chain": "stellar-testnet",
+     "contract": "CDWBAGXVXV6JERYZR2ME6N2ZIZV6YKNQFEIPTRBNQI6LFMNZ6HDQSC7V",
+     "job_id": "6"
+    },
+    "spec_hash": "0xf71615cc53283cb8e6a6c901597344812873ef512a1f5de652bbd7ff90fee38a",
+    "deliverable_hash": "0x02946fa3dd9536d6bf083cd489f88ac6fe7b3c26c94ce4a363acf471ea5834e1",
+    "tier": "low",
+    "outcome": "PASS",
+    "counts": {
+     "approve": 3,
+     "reject": 1,
+     "abstain": 0
+    },
+    "stellar": {
+     "network": "testnet",
+     "contract": "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX",
+     "ledger": 6410128,
+     "tx_hash": "268cf0dfff47edf2b4647870f0fc6c68b852de5f6d28d0969d5838029c65dd6d"
+    },
+    "issued_at": 1798074303,
+    "sig": {
+     "ed25519": "0x9ec9e178569c1602ee9e05b7188b241ed25a3271dfa69fb301baee93fc95e8ca5bfed5a4f6d6ffaa891effec695e88ae032e24a1dbf5914ce353d163057f8909",
+     "secp256k1": "0xe6ffe46037ed9af5dafbb2b67e8c8c43f4efcd0f52b42e5d14b2cc0c13d1685313f832e49f8101af45e3d5ffa51026704c2de07f6ffdc8f4cbc8829ca34115291c",
+     "ed25519_pk": "0xb9d7cbd29b720670427be5791081774362ce6ca9f78bb628574952f4c9e0576a",
+     "secp256k1_addr": "0x8026f403a3224dd4783aaab2cf0608241f9aa0aa"
+    }
+   },
+   "links": [
+    {
+     "label": "Money put in escrow",
+     "url": "https://stellar.expert/explorer/testnet/tx/12e620e686b9103913e455a3383529495935d0d38531a2f23775ad408cb82bb0"
+    },
+    {
+     "label": "Work submitted",
+     "url": "https://stellar.expert/explorer/testnet/tx/08b426c98e418a903f962e8e7cc3456b18b782f6b6aea02c1fe369370cb7bae3"
+    },
+    {
+     "label": "Escrow settled",
+     "url": "https://stellar.expert/explorer/testnet/tx/efcbc2ac5890d30dc140286822bb4d9fc43275edefc424dbec94f82fc731ab5e"
+    }
+   ]
+  },
+  "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX/6384344": {
+   "case_id": "6384344",
+   "contract": "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX",
+   "members": [
+    "GDS2CUJO5C6GPUHGS3WECYZU2PTRPVDNY2AWRPJYU2QMOQVDIUXW2XUQ",
+    "GBI7J7KVSTLBKDXQFHGCWSUFS3LSPRM3D6ZPJNSR4R444EFOCMH7NRAQ",
+    "GBIJNGY44RO2H5JUWGZCDEIC3E2HQIR3RYWMK5QZ54CPNB3L3VJZIFKX",
+    "GAFP3HBDTJGP2PBNJUZ7AK7KJBPEFNBE7FSJ5DJWO5EJCNINCUSBYXQH"
+   ],
+   "phase": "Finalized",
+   "events": [
+    {
+     "type": "opened",
+     "at": "2026-12-24T01:01:33Z",
+     "ledger": 6410087,
+     "tx": "32db6bf2a6a473087401079536c8f39453121cd1952a83a62ebfb57ae9a32c54"
+    },
+    {
+     "type": "selected",
+     "at": "2026-12-24T01:01:53Z",
+     "ledger": 6410091,
+     "tx": "74e376e57f986e058db0b470f7cad370ad10c0da465e88aae448b5b1184321b3"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-24T01:02:03Z",
+     "ledger": 6410093,
+     "tx": "d8f14e378e894b9a97bbe8b7b1cf58cecabd93e7cc513b558d8ccc2e4b2cfe70",
+     "operator": "GBIJNGY44RO2H5JUWGZCDEIC3E2HQIR3RYWMK5QZ54CPNB3L3VJZIFKX"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-24T01:02:13Z",
+     "ledger": 6410095,
+     "tx": "d668ce7e0b982471c37867940c6b71e76ebcc9b66d6a2d4b1a57f53fcef06789",
+     "operator": "GAFP3HBDTJGP2PBNJUZ7AK7KJBPEFNBE7FSJ5DJWO5EJCNINCUSBYXQH"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-24T01:02:23Z",
+     "ledger": 6410097,
+     "tx": "9625d58b57f90a0de4d682d75fb55e42892b0de98a9f00ca8f082652196d2af8",
+     "operator": "GDS2CUJO5C6GPUHGS3WECYZU2PTRPVDNY2AWRPJYU2QMOQVDIUXW2XUQ"
+    },
+    {
+     "type": "bonded",
+     "at": "2026-12-24T01:03:43Z",
+     "ledger": 6410113,
+     "tx": "c8adebacf1baf14a7a17d6b12868807f1758f7b1407e8f982af7a849f023d85c",
+     "operator": "GBI7J7KVSTLBKDXQFHGCWSUFS3LSPRM3D6ZPJNSR4R444EFOCMH7NRAQ"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-24T01:04:03Z",
+     "ledger": 6410117,
+     "tx": "d514993b0789acb349e54130b7b66b6296a0308fccecbdba2bcf6881ba4f38f1",
+     "nullifier": "0x23def5e0240975cc9d58a5ffa036e81c07c85a828a25582a0acacaec32c07c48"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-24T01:04:13Z",
+     "ledger": 6410119,
+     "tx": "7a061f7b284fd58060a632ab4c2ee91b6866769a1b9bf65a6732208963b6182d",
+     "nullifier": "0x2524cc8d0e0675c2235f61a1bcfc803a565a4981ea0fe1bd219f18bf5931f252"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-24T01:04:18Z",
+     "ledger": 6410120,
+     "tx": "0dd8237c803c7e266c8aeb4cb95a4acb2504173bd73e6dd35f100c856dacc725",
+     "nullifier": "0x12e7c97e0806a1f644d1db39f7f1b24b16c02414b0cd09eadef517e60a2f9604"
+    },
+    {
+     "type": "committed",
+     "at": "2026-12-24T01:04:33Z",
+     "ledger": 6410123,
+     "tx": "dc3b700316c934dcb071fe27af4586268d8c59beb554eaec1dec5f005249379f",
+     "nullifier": "0x2a3ecb9428a6f2b43af6cf6021d6253e39001c4a4bb734e8f9c73aff706d590a"
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-24T01:04:58Z",
+     "ledger": 6410128,
+     "tx": "cb04dcac473fbb2dd566118a14c92457905e229dbd06df6d9b833f5147a6b317",
+     "nullifier": "0x12e7c97e0806a1f644d1db39f7f1b24b16c02414b0cd09eadef517e60a2f9604",
+     "vote": 0
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-24T01:05:13Z",
+     "ledger": 6410131,
+     "tx": "85e1cfc918bdf270c7a1b48fd9523d4a66b85b7f1cb1984755dd221696c37507",
+     "nullifier": "0x2a3ecb9428a6f2b43af6cf6021d6253e39001c4a4bb734e8f9c73aff706d590a",
+     "vote": 1
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-24T01:05:18Z",
+     "ledger": 6410132,
+     "tx": "107a46aad41d357cdc4260a528f5c30048acd672203bf9022fb7a1fb105cdef9",
+     "nullifier": "0x23def5e0240975cc9d58a5ffa036e81c07c85a828a25582a0acacaec32c07c48",
+     "vote": 1
+    },
+    {
+     "type": "revealed",
+     "at": "2026-12-24T01:05:23Z",
+     "ledger": 6410133,
+     "tx": "911e4860e054a83c8bfe49d0ba96bbdcd8a3e414c1d8fc72b8064f009a834ea4",
+     "nullifier": "0x2524cc8d0e0675c2235f61a1bcfc803a565a4981ea0fe1bd219f18bf5931f252",
+     "vote": 1
+    },
+    {
+     "type": "verdict",
+     "at": "2026-12-24T01:05:33Z",
+     "ledger": 6410135,
+     "tx": "d127cd97b929b6376beadd96e959eba05c42c267c61698f0ec6bebc71c4760fc"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-24T01:05:53Z",
+     "ledger": 6410139,
+     "tx": "ba1bc24399cc948c6aa592784c510629d1dd974adab9f667e1764e722deb5f4a",
+     "nullifier": "0x2a3ecb9428a6f2b43af6cf6021d6253e39001c4a4bb734e8f9c73aff706d590a"
+    }
+   ],
+   "job_ref": {
+    "chain": 3,
+    "contract": "DgPopnqBGzWHk2ZhfPmBnf8Y7ZYorEzLwXXCaSR6kXJ5",
+    "job_id": "2991793424849149980"
+   },
+   "tier": 1,
+   "outcome": 1,
+   "approve": 3,
+   "reject": 1,
+   "abstain": 0,
+   "attestation": {
+    "v": 1,
+    "case_id": "6384344",
+    "job_ref": {
+     "chain": "solana-devnet",
+     "contract": "DgPopnqBGzWHk2ZhfPmBnf8Y7ZYorEzLwXXCaSR6kXJ5",
+     "job_id": "2991793424849149980"
+    },
+    "spec_hash": "0xa4d1514fdc8ba47038db9be7f7d3c5294ee055739797cd77b31917db1c583808",
+    "deliverable_hash": "0x02946fa3dd9536d6bf083cd489f88ac6fe7b3c26c94ce4a363acf471ea5834e1",
+    "tier": "low",
+    "outcome": "PASS",
+    "counts": {
+     "approve": 3,
+     "reject": 1,
+     "abstain": 0
+    },
+    "stellar": {
+     "network": "testnet",
+     "contract": "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX",
+     "ledger": 6410135,
+     "tx_hash": "d127cd97b929b6376beadd96e959eba05c42c267c61698f0ec6bebc71c4760fc"
+    },
+    "issued_at": 1798074334,
+    "sig": {
+     "ed25519": "0x9d49f56fcb9424e46a4b3a357130cd5e74eb6a81f9433caf0b720831a3a9579e7ca044b54e497296606728f7a214783df25f254d292c5fc16e8b25fcac8ede0b",
+     "secp256k1": "0x643700ad6a2e96c0c802289f75ed3c79190956db374bbeedee6c8c2d42c0f44d218d9201ac748563ea60e53ae0bbdf69b07476971702bcf8929edc022b6aba391c",
+     "ed25519_pk": "0xb9d7cbd29b720670427be5791081774362ce6ca9f78bb628574952f4c9e0576a",
+     "secp256k1_addr": "0x8026f403a3224dd4783aaab2cf0608241f9aa0aa"
+    }
+   },
+   "links": [
+    {
+     "label": "Money put in escrow",
+     "url": "https://explorer.solana.com/tx/4JEsoHuBezJcLCgzkdZAan1M1J2mR5t9V9s7Hd36t6ocZmJRSEQcPDAR2D7xsPEWsnTNNd1xJ2uoGRBLCZnWiUZV?cluster=devnet"
+    },
+    {
+     "label": "Work submitted",
+     "url": "https://explorer.solana.com/tx/3DmB3TE8LNZ7sod4hvNF3H5hkn8ugrK7b6xUckipyLoogyVUkGABSgfunjqggeps5VXfUW1w41jjn1fidsDVU9Xf?cluster=devnet"
+    },
+    {
+     "label": "Escrow settled",
+     "url": "https://explorer.solana.com/tx/2XydUe8HUWETjvmMewRKhxJ7GM9TUFV5RrXbumfC16V8MdPyGnASfRbCwVwgq7HKKcL9MzDkEX4uDnv3PNa6PQrP?cluster=devnet"
+    },
+    {
+     "label": "USDC sent through CCTP",
+     "url": "https://explorer.solana.com/tx/5LZ7LST4bUagu1vDLMibYjoMsbm49f15KeCqVS8jux3QiedQHmNXr9XnXYyZGqPo75CpuPjSKKHaT9W1WddqkGUT?cluster=devnet"
+    },
+    {
+     "label": "Seller paid",
+     "url": "https://sepolia.basescan.org/tx/0xdb12bf29cd9191d252647a1949e886be0e580c961307c5d0617dddbcdfd78180"
     }
    ]
   }

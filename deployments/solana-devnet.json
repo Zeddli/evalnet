@@ -52,6 +52,20 @@
       "stellar_finalize_tx": "49eba987380b5ed7567de2ded17e6097cef763033fcfdaffeecb1ec2bde29e9c",
       "settle_tx": "2jSa1MHDrouj7gx2DtZkN4VkaXovnadYgCuHAHBrQtquLtq72t2WkQWKFwyGjiEhsFUibjc4MtEnbhkYoJp3kVCe",
       "note": "1 USDC in escrow on Solana; the seller received 1 USDC on Solana."
+    },
+    {
+      "job_id": "2991793424849149980",
+      "case_id": "6384344",
+      "result": "PASS 3-1",
+      "seller_chain": "base-sepolia",
+      "create_tx": "4JEsoHuBezJcLCgzkdZAan1M1J2mR5t9V9s7Hd36t6ocZmJRSEQcPDAR2D7xsPEWsnTNNd1xJ2uoGRBLCZnWiUZV",
+      "submit_tx": "3DmB3TE8LNZ7sod4hvNF3H5hkn8ugrK7b6xUckipyLoogyVUkGABSgfunjqggeps5VXfUW1w41jjn1fidsDVU9Xf",
+      "stellar_open_tx": "32db6bf2a6a473087401079536c8f39453121cd1952a83a62ebfb57ae9a32c54",
+      "stellar_finalize_tx": "d127cd97b929b6376beadd96e959eba05c42c267c61698f0ec6bebc71c4760fc",
+      "settle_tx": "2XydUe8HUWETjvmMewRKhxJ7GM9TUFV5RrXbumfC16V8MdPyGnASfRbCwVwgq7HKKcL9MzDkEX4uDnv3PNa6PQrP",
+      "cctp_burn_tx": "5LZ7LST4bUagu1vDLMibYjoMsbm49f15KeCqVS8jux3QiedQHmNXr9XnXYyZGqPo75CpuPjSKKHaT9W1WddqkGUT",
+      "mint_tx": "0xdb12bf29cd9191d252647a1949e886be0e580c961307c5d0617dddbcdfd78180",
+      "note": "1 USDC in escrow on Solana; the seller received 0.9 USDC on Base through CCTP."
     }
   ],
   "escrow": {
