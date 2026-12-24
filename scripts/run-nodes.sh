@@ -9,7 +9,7 @@
 #   scripts/run-nodes.sh c e      start a subset
 #   FAULTY_NODE=<x> scripts/run-nodes.sh
 #                                 fault drill: node x casts the opposite of what it judged
-#   scripts/run-nodes.sh stop     stop the nodes this script started
+#   scripts/run-nodes.sh stop [x] stop the nodes this script started, or only those named
 #   scripts/run-nodes.sh withdraw e --to <address> [...]
 #                                 withdraw node e's private payouts (safe while it runs)
 #
@@ -21,7 +21,13 @@ RUN="$ROOT/.run"
 mkdir -p "$RUN" && chmod 700 "$RUN"
 
 if [ "${1:-}" = "stop" ]; then
-  for pidfile in "$RUN"/node-*.pid; do
+  shift
+  PIDFILES=("$RUN"/node-*.pid)
+  if [ $# -gt 0 ]; then
+    PIDFILES=()
+    for x in "$@"; do PIDFILES+=("$RUN/node-$x.pid"); done
+  fi
+  for pidfile in "${PIDFILES[@]}"; do
     [ -e "$pidfile" ] || continue
     pid="$(cat "$pidfile")"
     kill "$pid" 2>/dev/null && echo "stopped $(basename "$pidfile" .pid) ($pid)" || true

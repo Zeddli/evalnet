@@ -40,6 +40,18 @@
       "stellar_finalize_tx": "3c6a25c75eac310d4b583edcc5164c0919231215e7d4d70fceba8146a6c7911d",
       "settle_tx": "35eNoCxoQWyyLcJS8BuYJY2RLci6e25CMEg2F6HtsR6A76jUBXZzoAtxxLy6rsSjQwsQcz1x7vgRD9gTfzw8FA5x",
       "note": "1 USDC in escrow on Solana; the buyer got it back."
+    },
+    {
+      "job_id": "3892088352282367052",
+      "case_id": "6384341",
+      "result": "PASS 3-1",
+      "seller_chain": "solana-devnet",
+      "create_tx": "3BPfGvmBLy5ucYjwfuFLPeGN9q2aDhzCLx8e7XEizaea5PEbCwpR44dnAi5nTHoPY1wK6zq2PNBZMabkmpTedfSN",
+      "submit_tx": "8uyPrzCFQKayt9eDebe3SPPBtMRY5nyNs5dxeaPksQSg6MG92m9etaXbFDNSUeqCZFckcCNYyhFhin5fYBJGkek",
+      "stellar_open_tx": "68e440e11a94cac87e16829e26f065e5cb398aac70a1521fe59c335576be0a4f",
+      "stellar_finalize_tx": "49eba987380b5ed7567de2ded17e6097cef763033fcfdaffeecb1ec2bde29e9c",
+      "settle_tx": "2jSa1MHDrouj7gx2DtZkN4VkaXovnadYgCuHAHBrQtquLtq72t2WkQWKFwyGjiEhsFUibjc4MtEnbhkYoJp3kVCe",
+      "note": "1 USDC in escrow on Solana; the seller received 1 USDC on Solana."
     }
   ],
   "escrow": {
