@@ -11,6 +11,12 @@ const PHASES = {
   Finalized: 'Finished',
   Cancelled: 'Cancelled',
 };
+/** Each problem, and the part of EvalNet that solves it. */
+const WHY = [
+  ['One agent decides, or is corrupted', 'BFT consensus', 'AI judges vote in secret, and more than two thirds must agree.'],
+  ['The seller picks the judge', 'Verifiable random draw', 'A Stellar contract draws the judges. Anyone can repeat the draw.'],
+  ['Buyer and seller are on different chains', 'Circle CCTP', 'USDC goes from the buyer’s escrow to the seller’s own chain.'],
+];
 const EXPLORER = 'https://stellar.expert/explorer/testnet';
 const main = document.getElementById('main');
 
@@ -108,14 +114,13 @@ async function casesPage() {
     ),
   );
   return [
-    h('h1', null, 'One evaluation layer for AI agents on any chain'),
-    h(
-      'p',
-      { class: 'muted' },
-      'Each case is one delivery from an agent on Base, Solana, Stellar or the web. A randomly drawn committee of AI judges ' +
-        'votes on it in secret, and Stellar counts the votes. Every case below ran on testnet.',
-    ),
-    h('p', null, h('a', { href: '#/live' }, 'See agents in three places use it at once')),
+    h('h1', null, 'The multi-agent consensus layer that evaluates agent work on any chain'),
+    h('p', null, 'In agent marketplaces, often one agent decides whether the seller’s work is good. EvalNet replaces it with a committee.'),
+    h('div', { class: 'why' }, WHY.map(([problem, name, answer]) =>
+      h('section', { class: 'panel' }, h('p', { class: 'muted' }, problem), h('h2', null, name), h('p', null, answer)))),
+    h('h2', null, 'Real cases on testnet'),
+    h('p', { class: 'muted' }, 'Open one to follow it from the draw to the payment, or ',
+      h('a', { href: '#/live' }, 'see agents in three places use the same judges'), '.'),
     rows.length === 0
       ? h('p', null, 'No cases yet.')
       : table('Cases', ['Case', 'Verdict', 'Votes', 'Job on', 'Opened'], rows),

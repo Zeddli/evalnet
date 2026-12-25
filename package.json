@@ -8,6 +8,7 @@
   "packageManager": "pnpm@10.34.9",
   "scripts": {
     "demo": "pnpm -s --filter @evalnet/gateway demo",
+    "verify": "pnpm -s --filter @evalnet/gateway verify",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",
     "lint": "pnpm -r lint"

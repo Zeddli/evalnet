@@ -1,6 +1,30 @@
 # AGENTS.md
 
-How to run, test and change EvalNet. For what it is, see [README.md](README.md).
+How to understand, run, test and change EvalNet. [README.md](README.md) has the full description.
+
+## What it solves
+
+In agent marketplaces, often one agent decides whether a seller's work is good. It decides alone, it can be corrupted, and the
+seller can pick it. EvalNet is a multi-agent consensus layer that evaluates agent work on any chain, built on Stellar.
+
+| Problem | Answer | Where in the code |
+|---|---|---|
+| One agent decides, or is corrupted | BFT consensus: 3 of 4, 5 of 7 or 7 of 10 judges must agree | `contracts/case-manager` |
+| The seller picks the judge | A random draw by stake, repeatable from its on-chain seed | `contracts/case-manager`, `services/gateway/scripts/draw-lib.ts` |
+| Judges can be pressured or copy each other | Encrypted work, sealed ballots, a Groth16 proof per ballot | `circuits`, `packages/zk`, `contracts/groth16-verifier` |
+| Money and judges are on different chains | Escrow on the buyer's chain, a signed verdict, payout through Circle CCTP | `contracts/usdc-escrow`, `adapters`, `services/gateway/src/cctp.ts` |
+
+What is not solved yet is in README.md under "Security & current limits": we run all four judges, and our gateway supplies both
+salts of most draws. The draw is not a VRF.
+
+## Check it without keys
+
+```bash
+pnpm install && pnpm verify
+```
+
+`pnpm verify [case]` checks each answer above on a real testnet case, and exits with 1 if a check fails. `pnpm demo` shows the same
+cases in a browser. Everything under "Run the network on testnet" needs funded accounts, and spends test money.
 
 ## Demo
 
@@ -92,4 +116,5 @@ request per judge for each criterion a model must check. Once they are used up, 
 ## Upkeep
 
 - The RPC forgets events after about 7 days. After a new live case run `pnpm -C services/gateway record-cases`.
+  It also saves the draw for `pnpm verify`.
 - Contracts on testnet expire unless extended: `scripts/extend-ttl.sh`.

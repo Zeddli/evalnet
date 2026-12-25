@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { drawCommittee } from '../scripts/draw-lib.js';
+import { drawCommittee, drawFour, loadDraws } from '../scripts/draw-lib.js';
+import { loadDeployments, RECORDED_CASES } from '../src/deployments.js';
+import { loadHistory } from '../src/history.js';
 
 const judge = (address: string, family: string, stake = 100n) => ({ address, family, stake });
 
@@ -19,4 +21,14 @@ describe('drawCommittee', () => {
     expect((await drawCommittee(3n, pool, 3, 1)).map((j) => j.family).sort()).toEqual(['x', 'y', 'z']);
     await expect(drawCommittee(3n, pool, 4, 1)).rejects.toThrow('not enough');
   });
+});
+
+it('gives the recorded committee for every draw kept in the repo', async () => {
+  const { cases } = loadHistory(RECORDED_CASES);
+  const contract = loadDeployments().info.contracts['case-manager'];
+  const draws = Object.entries(loadDraws());
+  expect(draws.length).toBeGreaterThan(0);
+  for (const [id, d] of draws) {
+    expect((await drawFour(d)).map((j) => j.address)).toEqual(cases[`${contract}/${id}`]!.members);
+  }
 });

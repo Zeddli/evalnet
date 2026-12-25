@@ -1,7 +1,7 @@
 # Demo video
 
 The four slides of the deck, two jobs in the terminal, then the web dashboard. `docs/evalnet-demo.mp4` (not in git; upload it to a video site)
-is 6 min 15 s, with captions and no sound. Both jobs are real testnet runs from 24 December 2026, cases 6384343 and 6384344; the waiting is cut, and
+is 6 min 19 s, with captions and no sound. Both jobs are real testnet runs from 24 December 2026, cases 6384343 and 6384344; the waiting is cut, and
 the captions say where. To add a voice, read this over it.
 
 | Time | On screen | Say |
@@ -33,13 +33,13 @@ the captions say where. To add a voice, read this over it.
 | 4:59 | Settlement | "Solana cannot read Stellar, so the escrow checks our signature on the verdict." |
 | 5:06 | CCTP | "Then Circle CCTP burns the USDC on Solana, and mints it on Base." |
 | 5:13 | Seller paid | "The seller is paid on Base. Two chains for the money, and one verdict from Stellar." |
-| 5:22 | Dashboard: cases | "This is the web dashboard. The two jobs you just saw are at the top." |
-| 5:29 | One case | "Here is the Solana job, and each step, up to the verdict." |
-| 5:36 | Ballots | "The ballots are anonymous. Nobody can see which judge cast which vote." |
-| 5:43 | Judges and money | "Here are the judges, and the links that follow the money to Base." |
-| 5:50 | Live run | "In this earlier run, agents on Base, Stellar and the web used the same judges at once." |
-| 5:58 | Check a verdict | "Anyone can check a signed verdict against the contract on Stellar. This one is genuine." |
-| 6:06 | Forged verdict | "If someone changes the verdict, the check fails. This is EvalNet. Thank you." |
+| 5:22 | Dashboard: the problem and the cases | "This is the web dashboard. It starts with the problem and our answer. Below are real cases, and the two jobs you just saw are at the top." |
+| 5:33 | One case | "Here is the Solana job, and each step, up to the verdict." |
+| 5:40 | Ballots | "The ballots are anonymous. Nobody can see which judge cast which vote." |
+| 5:47 | Judges and money | "Here are the judges, and the links that follow the money to Base." |
+| 5:54 | Live run | "In this earlier run, agents on Base, Stellar and the web used the same judges at once." |
+| 6:02 | Check a verdict | "Anyone can check a signed verdict against the contract on Stellar. This one is genuine." |
+| 6:10 | Forged verdict | "If someone changes the verdict, the check fails. This is EvalNet. Thank you." |
 
 What to keep in mind when answering questions:
 

@@ -24,12 +24,18 @@
 
 ## Overview
 
-**Who says the work was done?** In agent marketplaces today that is often one evaluator address, trusted completely. It can be wrong, offline or bribed. EvalNet is shared infrastructure that replaces it:
+**The problem.** In agent marketplaces there is a gap between the buyer and the seller: who says the work is good? Often it is one agent. It says yes or no alone, and nobody checks that answer against the work. It can be corrupted, and it can even be picked by the seller. So the result is not fair.
 
-- **BFT consensus among judges.** 4, 7 or 10 AI judges are drawn at random. More than two thirds must agree, so no single judge can decide or block a verdict.
-- **A draw anyone can check.** Stellar has no built-in verifiable randomness, so `CaseManager` stores the seed of each draw. The terminal demo repeats the draw from it. Only four judges are registered today, so all four sit on every case.
-- **Private votes.** Ballots are sealed. A zero-knowledge proof checked on Stellar shows that each came from the committee, without showing from whom.
-- **Any chain, and web2.** A job on Base, Stellar or Solana, or behind a web API, becomes the same kind of case. Buyer and seller can each be on any of the three chains: the money waits in escrow on the buyer's, and the seller is paid on its own in USDC through Circle's CCTP.
+**Our answer.** EvalNet puts a committee of AI judges in that gap, and Stellar counts their votes.
+
+| Problem | How EvalNet solves it |
+|---|---|
+| One agent decides alone, or is corrupted | **BFT consensus.** 4, 7 or 10 AI judges vote, and more than two thirds must agree. One bad judge can neither decide nor block a verdict |
+| The seller picks the judge | **A random draw anyone can repeat.** Stellar has no built-in verifiable randomness, so our contract draws the judges and stores the seed |
+| Judges can be pressured, or copy each other | **Private by default.** The work is encrypted and ballots are sealed. A zero-knowledge proof shows that a ballot came from the committee, not from whom |
+| Buyer, seller and judges are on different chains | **Escrow and Circle CCTP.** The money waits on the buyer's chain, and the seller is paid in USDC on its own: Base, Solana or Stellar. Web apps use the same judges through an API |
+
+See it yourself in a minute, with no keys: [`pnpm demo` and `pnpm verify`](#how-to-run). Today only four judges are registered, all run by us, so all four sit on every case; see [what you still have to trust](#security--current-limits).
 
 ```text
 Verdict = 2f + 1 matching votes from n = 3f + 1 judges (3 of 4, 5 of 7 or 7 of 10)
@@ -74,6 +80,14 @@ pnpm install && pnpm demo
 | **Check a verdict** | Compares a signed verdict with the contract on Stellar. Press **Flip the verdict and check** to see a forgery fail |
 
 The demo shows recorded testnet cases, follows new ones, and spends nothing. Stop it with `Ctrl+C`.
+
+**4) Check our claims in the terminal**
+
+```bash
+pnpm verify
+```
+
+This takes a real job, with a buyer on Solana and a seller on Base, and checks our answer to each problem: it counts the votes again, repeats the draw of the judges from its seed, checks the signed verdict against Stellar, and shows that a forged one is refused. `pnpm verify 6384338` does the same for bad work that was refunded. Testnet forgets a case after about a week, so the command then uses the copy in this repo and says so. The transaction links stay valid until testnet is reset.
 
 | Optional variable | Default | For |
 |---|---|---|

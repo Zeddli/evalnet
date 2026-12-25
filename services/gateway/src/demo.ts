@@ -22,9 +22,15 @@ app.disable('x-powered-by');
 app.use(express.json({ limit: VERIFY_BODY_LIMIT }));
 mountAttestations(app, { keys, caseManagers, readCase: caseReader(server, Networks.TESTNET) });
 app.use(explorerRouter({ history, info }));
-app.listen(port, '127.0.0.1', () => {
+app.listen(port, '127.0.0.1', (error?: Error) => {
+  if (error !== undefined) {
+    const busy = (error as NodeJS.ErrnoException).code === 'EADDRINUSE';
+    console.error(busy ? `Port ${port} is in use. Try another one: PORT=${port + 1} pnpm demo` : error.message);
+    process.exit(1);
+  }
   console.log(`EvalNet dashboard: http://localhost:${port}`);
   console.log(`${Object.keys(history.cases).length} recorded testnet cases. Press Ctrl+C to stop.`);
+  console.log('To check one of them in the terminal, run: pnpm verify');
 });
 
 let failing = false;

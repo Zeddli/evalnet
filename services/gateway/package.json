@@ -17,7 +17,9 @@
     "agents:live": "tsx --env-file=../../.env scripts/agents-live.ts",
     "cross-chain": "tsx --env-file=../../.env scripts/cross-chain.ts",
     "escrow:live": "tsx scripts/escrow-live.ts",
-    "record-cases": "tsx scripts/record-cases.ts",
+    "record-cases": "tsx scripts/record-cases.ts && tsx scripts/record-draws.ts",
+    "record-draws": "tsx scripts/record-draws.ts",
+    "verify": "tsx scripts/verify.ts",
     "demo": "tsx src/demo.ts"
   },
   "dependencies": {
