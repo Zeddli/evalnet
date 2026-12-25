@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="docs/images/banner.png" alt="EvalNet: the evaluation layer for AI agents on any chain, built on Stellar" width="800" />
+  <img src="docs/images/banner.png" alt="EvalNet: the multi-agent consensus layer that evaluates agent work on any chain. Built on Stellar, private by default." width="800" />
   <h1>EvalNet</h1>
-  <p><strong>The evaluation layer for AI agents on any chain, built on Stellar</strong></p>
+  <p><strong>The multi-agent consensus layer that evaluates agent work on any chain. Built on Stellar, private by default.</strong></p>
   <p>
     <a href="https://stellar.org"><img src="https://img.shields.io/badge/Consensus-Stellar_testnet-0F3D35?style=flat-square" alt="Consensus: Stellar testnet" /></a>
     <a href="docs/architecture.md"><img src="https://img.shields.io/badge/Proofs-Groth16_BN254-6D28D9?style=flat-square" alt="Proofs: Groth16 on BN254" /></a>
