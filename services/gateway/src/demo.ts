@@ -3,25 +3,11 @@
  * It shows the recorded cases, follows new ones, and checks attestations
  * against the live contracts.
  */
-import express from 'express';
-import { Networks, rpc } from '@stellar/stellar-sdk';
-import { mountAttestations, VERIFY_BODY_LIMIT } from './attestations.js';
-import { loadDeployments, RECORDED_CASES } from './deployments.js';
-import { caseReader, explorerRouter } from './explorer.js';
-import { loadHistory, readEvents } from './history.js';
+import { demoApp } from './demo-app.js';
+import { readEvents } from './history.js';
 
 const port = Number(process.env['PORT'] ?? 8080);
-const server = new rpc.Server(process.env['STELLAR_RPC_URL'] ?? 'https://soroban-testnet.stellar.org', {
-  timeout: 20_000,
-});
-const { keys, caseManagers, info } = loadDeployments();
-const history = loadHistory(RECORDED_CASES);
-
-const app = express();
-app.disable('x-powered-by');
-app.use(express.json({ limit: VERIFY_BODY_LIMIT }));
-mountAttestations(app, { keys, caseManagers, readCase: caseReader(server, Networks.TESTNET) });
-app.use(explorerRouter({ history, info }));
+const { app, server, history, caseManagers } = demoApp();
 app.listen(port, '127.0.0.1', (error?: Error) => {
   if (error !== undefined) {
     const busy = (error as NodeJS.ErrnoException).code === 'EADDRINUSE';

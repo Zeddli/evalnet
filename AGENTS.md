@@ -35,6 +35,9 @@ pnpm install && pnpm demo
 Node 22.12+ and pnpm 10. Serves http://localhost:8080 (`PORT` changes it) from the recorded cases in
 `deployments/cases.json`, and follows new ones on testnet. It uses no keys.
 
+https://evalnet.vercel.app is the same dashboard, on the recorded cases only. After a change to `apps/dashboard` or `deployments/`,
+update it with `scripts/deploy-demo.sh` (needs `vercel login`).
+
 ## Test
 
 | What | Command | Also needs |

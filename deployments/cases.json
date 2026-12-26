@@ -1,6 +1,6 @@
 {
  "next": {
-  "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX": 6410140,
+  "CDEKPBGPL56FADRILDCOPZCJJWVZH6DLAGNZ4TUHYP23HWGLCNNLQYZX": 6454279,
   "CAEWUEFGE3LT2RAIUSCB2QDCEIIIKUOX2N5P34QTYSNBV6B56Y6LKKZF": 6410141,
   "CDGAFL4DGQEG7ZE3KNGQO3J6AI5BRUSLI7M7G4UOASGTE6SRYIIPSL4B": 6410141,
   "CCHNZTMQQGJLEQYNDYDJWRYROMJXR266TDSOPLPMQBR64ZSIWM4U7QUC": 6410141
@@ -6125,6 +6125,13 @@
      "ledger": 6410136,
      "tx": "ab1ac92120217fa1c1d58e0c84240c8a87db5f5ccf1e9b38e947ee7ac592fe4f",
      "nullifier": "0x2b8ee46b208533b3193c732bd449acb70aa41188758a952bf67774ba0c86dda1"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-24T01:06:08Z",
+     "ledger": 6410142,
+     "tx": "0dded33107592b9ec54c66416e4e1e2f0a25e529506bec3c90328ca9fa31e499",
+     "nullifier": "0x100e3bc95de40a5d370127fea72e8c29e6aca210bcd2d8b642d7b814da93ae1a"
     }
    ],
    "job_ref": {
@@ -6306,6 +6313,20 @@
      "ledger": 6410139,
      "tx": "ba1bc24399cc948c6aa592784c510629d1dd974adab9f667e1764e722deb5f4a",
      "nullifier": "0x2a3ecb9428a6f2b43af6cf6021d6253e39001c4a4bb734e8f9c73aff706d590a"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-24T01:06:18Z",
+     "ledger": 6410144,
+     "tx": "99eb7b45712e11b790f4a2a9f740089bea37ca8da1208d37392900a37c61b827",
+     "nullifier": "0x2524cc8d0e0675c2235f61a1bcfc803a565a4981ea0fe1bd219f18bf5931f252"
+    },
+    {
+     "type": "claimed",
+     "at": "2026-12-24T01:06:23Z",
+     "ledger": 6410145,
+     "tx": "cbcebe203397e2fdd50df19ef68568d6b6846e22c312d33251c42bf1a403fec0",
+     "nullifier": "0x23def5e0240975cc9d58a5ffa036e81c07c85a828a25582a0acacaec32c07c48"
     }
    ],
    "job_ref": {

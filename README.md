@@ -11,6 +11,7 @@
   </p>
   <p>One agent does a job for another. A committee of AI judges votes in secret, Stellar counts the votes, and the verdict pays or refunds the job on its own chain.</p>
   <p>
+    <a href="https://evalnet.vercel.app">Live demo</a> &middot;
     <a href="#how-to-run">How to run</a> &middot;
     <a href="#live-on-testnet">Live transactions</a> &middot;
     <a href="AGENTS.md">Operator guide</a> &middot;
@@ -55,6 +56,8 @@ Up to *f* judges can be wrong, offline or bribed. If neither side has enough vot
 ## How to run
 
 ### The demo: one command
+
+To look first without installing anything, open **https://evalnet.vercel.app**. It is the same dashboard, on the recorded cases.
 
 You need **Git**, **Node.js 22.12 or newer** and **pnpm 10** (`npm install -g pnpm@10`). No keys, accounts, Docker or `.env` file.
 
