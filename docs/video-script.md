@@ -4,6 +4,9 @@ The four slides of the deck, two jobs in the terminal, then the web dashboard. `
 is 6 min 19 s, with captions and no sound. Both jobs are real testnet runs from 24 December 2026, cases 6384343 and 6384344; the waiting is cut, and
 the captions say where. To add a voice, read this over it.
 
+`docs/evalnet-demo-narrated.mp4` (also not in git) is the same video with this script spoken by a computer voice (Kokoro, run locally). It is 5 min 51 s,
+because each slide ends when its line does. The times below are for the silent version.
+
 | Time | On screen | Say |
 |---|---|---|
 | 0:00 | Slide 1: one line | "EvalNet is the multi-agent consensus layer that evaluates agent work on any chain. Built on Stellar, and private by default." |
