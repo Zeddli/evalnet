@@ -349,6 +349,7 @@ CI runs these for the parts a change touches, except the Solana program's. [AGEN
 - [Operator guide](AGENTS.md): run the gateway and the judges, every environment variable, rules for changes.
 - [Design](docs/architecture.md): the protocol, the reasons behind it and its trust assumptions.
 - [Interfaces](docs/interfaces.md): events, hashes, signatures and the API.
+- [Research paper](docs/verifiable-randomness.md): how verifiable randomness can strengthen BFT consensus, on Stellar and on any chain.
 - [Task log](task-log.md): what was built when, and how long it took.
 
 ## Security & current limits
