@@ -1,6 +1,6 @@
 # Verifiable randomness for BFT consensus: Stellar and EvalNet
 
-29 December 2026 · EvalNet
+27 December 2026 · EvalNet
 
 ## 1. Abstract
 
